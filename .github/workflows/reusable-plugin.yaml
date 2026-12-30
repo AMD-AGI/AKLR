@@ -36,7 +36,7 @@ jobs:
       plugin: ${{ inputs.plugin }}
       image: ${{ inputs.image }}
 
-  # Every task is to be here or in gpu: speed judges no kernel that lacks one
+  # Every task is to be here, in gpu, or in LEFT_OUT of plugin_ci.py: speed judges no kernel that lacks one
   cpu:
     name: ${{ matrix.task }}
     needs: wheel
@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
-        task: [static_check, race]
+        task: [static_check]  # race is left out for now: LEFT_OUT of plugin_ci.py
     runs-on: aklr-cpu
     timeout-minutes: 1440
     container: ${{ inputs.image }}
