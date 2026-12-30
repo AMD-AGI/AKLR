@@ -9,5 +9,8 @@ dist
 test-reports/
 # kernels compiled ahead
 aklr/data/aot/
-# local Claude Code settings
-.claude/
+# local Claude Code settings; .claude/skills/aklr is the tracked link that loads harness/ as the aklr plugin
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/aklr
