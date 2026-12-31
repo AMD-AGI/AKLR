@@ -63,8 +63,14 @@ force-exclude = true
 extend-exclude = ["harness/kernelforge"]
 
 [tool.ruff.lint]
-# The kernel optimization book and its tests keep to the book's own CONTRIBUTING.md, not to docs/code_style.md.
-exclude = ["harness/knowledge/kernel-optimization-book/**", "harness/tests/kernel_optimization_book/**"]
+# The kernel optimization book and its tests keep to the book's own CONTRIBUTING.md, and the automations and their tests
+# to the style they were written in, not to docs/code_style.md.
+exclude = [
+    "harness/knowledge/kernel-optimization-book/**",
+    "harness/tests/kernel_optimization_book/**",
+    "harness/automations/**",
+    "harness/tests/shepherd/**",
+]
 # docs/code_style.md, section 2, tells what each group is for
 select = [
     "E", "W", "F", "I", "B", "N", "A", "UP", "SIM", "C4", "PIE", "RET", "RUF", "BLE", "ERA", "T20", "ANN",
