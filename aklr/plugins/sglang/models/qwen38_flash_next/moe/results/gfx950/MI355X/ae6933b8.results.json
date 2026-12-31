@@ -1,0 +1,390 @@
+{
+  "kernel": "ae6933b8",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "9da62fb4f2caa9fda00810c46835c6d815235c5ba3786f79b893a34673b5ad91",
+    "operator": "b4a665804172a46b1f946302b0230e38300c515b2c3e74f4ab8759c805e1176c",
+    "reference": "929056331ccc294a35d02b6cb6dacafa5c3983630637c6aff50e16a7cd554236",
+    "baseline": "a569df352b28c2a80a30915ee03ee16c0514f2ef4f6b910fbb438bc433df9117",
+    "initializer": "a5cf8504ac83443579fdba09309030f83314c8928254f68805df6cde69b9ff79",
+    "traces": {
+      "traces/m_1409_2048.json": "638d01032947c3209d081d8edd95ccc27ecd2d98b92a9d127582bda91552279b",
+      "traces/m_2049_4096.json": "49b88150ff9f1441d8deff47c0658b372e22bb41cea6d8ef9c6a840364b91824",
+      "traces/m_4097_8192.json": "bdf31ca378e8e98fc5a3f66fe3d6d6e3289062414ab91c73139a96ec5c14a978",
+      "traces/m_8193_16384.json": "61ee70f2eea69449c4e7ac2f5b5128cf395e910220f728b31d5e62d95996f4a2"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.qwen38_moe_mxfp4@1",
+        "axes": {
+          "m": {"fixed": 16384},
+          "k": {"fixed": 2560},
+          "n": {"fixed": 512},
+          "s": {"fixed": 1},
+          "e": {"fixed": 513},
+          "g": {"fixed": 1536},
+          "k_bytes": {"fixed": 1280},
+          "i_bytes": {"fixed": 384},
+          "k_groups": {"fixed": 80},
+          "i_groups": {"fixed": 24}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "shared_expert_gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "intermediate_pad": {"scalar": 128},
+          "top_k": {"scalar": 10}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 1.081, "baseline_ms": 1.884}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.qwen38_moe_mxfp4@1",
+        "axes": {
+          "m": {"range": [1409, 2048]},
+          "k": {"fixed": 2560},
+          "n": {"fixed": 512},
+          "s": {"fixed": 1},
+          "e": {"fixed": 513},
+          "g": {"fixed": 1536},
+          "k_bytes": {"fixed": 1280},
+          "i_bytes": {"fixed": 384},
+          "k_groups": {"fixed": 80},
+          "i_groups": {"fixed": 24}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "shared_expert_gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "intermediate_pad": {"scalar": 128},
+          "top_k": {"scalar": 10}
+        },
+        "traces": ["traces/m_1409_2048.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.297, "baseline_ms": 0.3496}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.qwen38_moe_mxfp4@1",
+        "axes": {
+          "m": {"range": [2049, 4096]},
+          "k": {"fixed": 2560},
+          "n": {"fixed": 512},
+          "s": {"fixed": 1},
+          "e": {"fixed": 513},
+          "g": {"fixed": 1536},
+          "k_bytes": {"fixed": 1280},
+          "i_bytes": {"fixed": 384},
+          "k_groups": {"fixed": 80},
+          "i_groups": {"fixed": 24}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "shared_expert_gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "intermediate_pad": {"scalar": 128},
+          "top_k": {"scalar": 10}
+        },
+        "traces": ["traces/m_2049_4096.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.3893, "baseline_ms": 0.4932}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.qwen38_moe_mxfp4@1",
+        "axes": {
+          "m": {"range": [4097, 8192]},
+          "k": {"fixed": 2560},
+          "n": {"fixed": 512},
+          "s": {"fixed": 1},
+          "e": {"fixed": 513},
+          "g": {"fixed": 1536},
+          "k_bytes": {"fixed": 1280},
+          "i_bytes": {"fixed": 384},
+          "k_groups": {"fixed": 80},
+          "i_groups": {"fixed": 24}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "shared_expert_gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "intermediate_pad": {"scalar": 128},
+          "top_k": {"scalar": 10}
+        },
+        "traces": ["traces/m_4097_8192.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.5492, "baseline_ms": 0.762}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.qwen38_moe_mxfp4@1",
+        "axes": {
+          "m": {"range": [8193, 16384]},
+          "k": {"fixed": 2560},
+          "n": {"fixed": 512},
+          "s": {"fixed": 1},
+          "e": {"fixed": 513},
+          "g": {"fixed": 1536},
+          "k_bytes": {"fixed": 1280},
+          "i_bytes": {"fixed": 384},
+          "k_groups": {"fixed": 80},
+          "i_groups": {"fixed": 24}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "shared_expert_gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "intermediate_pad": {"scalar": 128},
+          "top_k": {"scalar": 10}
+        },
+        "traces": ["traces/m_8193_16384.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.8763, "baseline_ms": 1.451}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.qwen38_moe_mxfp4@1",
+        "axes": {
+          "m": {"fixed": 16384},
+          "k": {"fixed": 2560},
+          "n": {"fixed": 512},
+          "s": {"fixed": 1},
+          "e": {"fixed": 513},
+          "g": {"fixed": 1280},
+          "k_bytes": {"fixed": 1280},
+          "i_bytes": {"fixed": 320},
+          "k_groups": {"fixed": 80},
+          "i_groups": {"fixed": 24}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "shared_expert_gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "intermediate_pad": {"scalar": 0},
+          "top_k": {"scalar": 10}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 1.086, "baseline_ms": 1.194}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.qwen38_moe_mxfp4@1",
+        "axes": {
+          "m": {"range": [1409, 2048]},
+          "k": {"fixed": 2560},
+          "n": {"fixed": 512},
+          "s": {"fixed": 1},
+          "e": {"fixed": 513},
+          "g": {"fixed": 1280},
+          "k_bytes": {"fixed": 1280},
+          "i_bytes": {"fixed": 320},
+          "k_groups": {"fixed": 80},
+          "i_groups": {"fixed": 24}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "shared_expert_gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "intermediate_pad": {"scalar": 0},
+          "top_k": {"scalar": 10}
+        },
+        "traces": ["traces/m_1409_2048.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.3001, "baseline_ms": 0.3376}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.qwen38_moe_mxfp4@1",
+        "axes": {
+          "m": {"range": [2049, 4096]},
+          "k": {"fixed": 2560},
+          "n": {"fixed": 512},
+          "s": {"fixed": 1},
+          "e": {"fixed": 513},
+          "g": {"fixed": 1280},
+          "k_bytes": {"fixed": 1280},
+          "i_bytes": {"fixed": 320},
+          "k_groups": {"fixed": 80},
+          "i_groups": {"fixed": 24}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "shared_expert_gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "intermediate_pad": {"scalar": 0},
+          "top_k": {"scalar": 10}
+        },
+        "traces": ["traces/m_2049_4096.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.3934, "baseline_ms": 0.4256}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.qwen38_moe_mxfp4@1",
+        "axes": {
+          "m": {"range": [4097, 8192]},
+          "k": {"fixed": 2560},
+          "n": {"fixed": 512},
+          "s": {"fixed": 1},
+          "e": {"fixed": 513},
+          "g": {"fixed": 1280},
+          "k_bytes": {"fixed": 1280},
+          "i_bytes": {"fixed": 320},
+          "k_groups": {"fixed": 80},
+          "i_groups": {"fixed": 24}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "shared_expert_gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "intermediate_pad": {"scalar": 0},
+          "top_k": {"scalar": 10}
+        },
+        "traces": ["traces/m_4097_8192.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.5447, "baseline_ms": 0.6309}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.qwen38_moe_mxfp4@1",
+        "axes": {
+          "m": {"range": [8193, 16384]},
+          "k": {"fixed": 2560},
+          "n": {"fixed": 512},
+          "s": {"fixed": 1},
+          "e": {"fixed": 513},
+          "g": {"fixed": 1280},
+          "k_bytes": {"fixed": 1280},
+          "i_bytes": {"fixed": 320},
+          "k_groups": {"fixed": 80},
+          "i_groups": {"fixed": 24}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "shared_expert_gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "intermediate_pad": {"scalar": 0},
+          "top_k": {"scalar": 10}
+        },
+        "traces": ["traces/m_8193_16384.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.873, "baseline_ms": 0.9459}}
+      ]
+    }
+  ]
+}
