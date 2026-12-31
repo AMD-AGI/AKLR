@@ -4,7 +4,7 @@
 
 `monokernels/` 接管一个模型的整步推理。
 
-SGLang 自己计算一层时，要依次启动很多个 kernel，中间还有跨卡的 all-reduce。这里把模型的一个块，连同它的跨卡通信，放进每张卡的一次 kernel 启动里。块是指模型的 forward 里一个完整的、有名字的单位，例如 token embedding、一层。
+SGLang 自己计算一层时，要依次启动很多个 kernel，中间还有跨卡的 all-reduce。这里把模型的一个块，连同它的跨卡通信，放进每张卡的一次 kernel 启动里。块是指模型的 forward 里一个完整的、有名字的单位，例如 token embedding、一层。一层太大时可以分成几块，合起来仍然是完整的一层。
 
 它使用 SGLang 自带的 mono-kernel 入口，不修改 SGLang 的代码。这个目录下，一个子目录是一个模型。模型接管哪些 step、要求哪些启动参数，写在它的 `spec.py` 里。
 
@@ -128,7 +128,7 @@ SPEC = MonoSpec(
 
 `MonoRunner.forward` 照着 SGLang 这个模型的 forward 来写。它的参数是 `plan` 加上原来 forward 的参数。只保留实际会走到的分支，去掉的分支用断言守住。
 
-草稿模型的 `DraftMonoRunner` 同样照着草稿模型的 forward 来写。它在构造时包住 `model.forward`，见 `glm53/draft.py`。
+草稿模型的 `DraftMonoRunner` 同样照着草稿模型的 forward 来写。NextN 的在构造时包住 `model.forward`，DSpark 的不用，见 4.1。
 
 **第 3 步：写 `check.py`。** `CheckedMonoRunner` 继承 `MonoRunner`，把调用 kernel 的地方换成：先由 SGLang 计算，再由 kernel 计算一遍，然后对比两个结果。
 
@@ -208,7 +208,7 @@ call = {"input_ids": input_ids, "embed_weight": self._embed_weight}
 hidden_states = self._embed_kernel(**call)(**call)
 ```
 
-`choose_kernels` 返回一个函数。把一次调用的输入传给它，它返回这次调用使用的 kernel。
+`choose_kernels` 只选评测合格的 kernel，确认各张卡选的相同，并且各运行一次，完成编译。缺少 kernel 时它报错，服务启动失败。它返回一个函数：把一次调用的输入传给这个函数，得到这次调用使用的 kernel。
 
 新的块支持的行数比 `spec.py` 的 `SERVED_ROWS` 少时，把 `SERVED_ROWS` 改小。
 
@@ -240,15 +240,15 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 
 ## 3 规则
 
-1. 这个目录里的代码只使用 mono-kernel 入口，不在这里替换 SGLang 和 aiter 的函数、对象，也不改它们的环境变量。例外只有一处，做法与 sgl-amd-mono 相同：包住草稿模型的 `forward`。原因是 SGLang 的入口不把草稿模型的 step 交给 spec。它只在 AKLR 接管的 step 里起作用，其他的 step 调用原来的 forward。
+1. 这个目录里的代码只使用 mono-kernel 入口，不在这里替换 SGLang 和 aiter 的函数、对象，也不改它们的环境变量。例外只有一处，做法与 sgl-amd-mono 相同：包住 NextN 草稿模型的 `forward`，因为 SGLang 的入口不交出它的 step。它只在 AKLR 接管的 step 里起作用，其他的 step 调用原来的 forward。
 
    这条只管 `monokernels/`。模型 forward 之外的东西要接管时，放到别的模块，按那里的规则做，可以和 mono 同时生效：`sglang.kernels.ops` 下的函数放到 `kernels/`，`sglang.srt.layers` 下的类放到 `layers/`，模型里的一块计算放到 `models/`。都不是时，先和 code owner 讨论。
 
    logits 由 SGLang 的 logits processor 计算，不做成块：SGLang 的 forward 在 logits processor 内部计算 logits，没有参数可以把 kernel 的结果传进去。要接管它，用 `layers/`。
 2. SGLang 的张量（权重、KV cache、页表等）原样传给算子。不为了方便 kernel 而改变它们的布局或精度。
 3. AKLR 的块之间传递的量是例外。它的形式可以与 SGLang 的不同，但必须是同一个量，并且要在算子的说明里写清楚。例如 SGLang 的层之间传递“这一层的输出”和“residual”两部分，`glm53` 的层之间传递的是两者之和。
-4. 缺少 kernel 时报错，不退回 SGLang 自己的代码。kernel 只在启动时选一次，只通过 `choose_kernels` 来选，不用 `aklr.core.runtime` 或别的办法自己取：`choose_kernels` 保证 kernel 合格，各张卡选的相同，缺少时报错。模型也不自己读环境变量。`SPEC` 只声明每种块都支持的行数。
-5. 层之间传递的量与 SGLang 的不同时（规则 3），层要么全部使用 kernel，要么全部不使用：混用时，每个交界处都要多运行一个 kernel 来做转换。只写好一部分层时，用评测和对照开关来验证，不接进服务。传递的量与 SGLang 的相同时可以混用，例如 Kimi-K3 的第 0 层由 SGLang 计算。
+4. 缺少 kernel 时报错，不退回 SGLang 自己的代码。kernel 只在启动时选一次，只通过 `choose_kernels` 来选。模型不自己读环境变量。`SPEC` 只声明每种块都支持的行数。
+5. 一层要么整层使用 AKLR 的 kernel，要么整层由 SGLang 计算，不能只接管一层里的一部分。层之间传递的量与 SGLang 的不同时（规则 3），所有的层都要使用 kernel，否则每个交界处都要多运行一个 kernel 来做转换。只写好一部分时，用评测和对照开关来验证，不接进服务。
 6. `MonoRunner.forward` 对照的是 SGLang 的确切版本。声明里的 `version` 写成 `==x.y.z`。同一份代码对照过几个版本时，写成 `>=x.y.z,<=x.y.w`，范围里的每个正式版都要对照过。不写没有上限的范围。
 7. 声明里必须写 `model_type`。这样别的 plugin 登记的 spec 不会与 AKLR 的互相覆盖。
 8. 多卡的 kernel 等待别的卡的数据，最多等 60 秒。超时后让进程报错退出，不带着没等到的数据继续计算。
@@ -256,7 +256,12 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 10. `tests/plugins/sglang/` 只测框架的部分：声明、登记、`choose_kernels`，用假的算子和假的 kernel。真实的 kernel 由评测检查。
 11. 模型的 `__init__.py` 里只有声明，没有别的代码。不管启动的是哪个模型，SGLang 都会加载这个文件。
 
-第 1、4、11 条由 lint 检查（`scripts/lint/check_plugin_sources.py`），`baseline.py` 和 `initializer.py` 除外：它们要照 SGLang 的做法运行 SGLang 的代码。缺少 kernel 在服务启动时检查，第 7 条不写会直接报错，第 9 条由评测的 `static_check` 检查。其余的程序查不了，要人工对照。
+哪些由程序检查：
+
+- 第 1、4、11 条由 lint 检查（`scripts/lint/check_plugin_sources.py`）。`baseline.py` 和 `initializer.py` 不检查，因为它们要运行 SGLang 自己的代码。
+- 缺少 kernel（第 4 条），服务启动时报错。没有写 `model_type`（第 7 条），加载 plugin 时报错。
+- 第 9 条由评测的 `static_check` 检查。
+- 其余的程序查不了，要人工对照。
 
 ## 4 工作方式
 
@@ -275,9 +280,10 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 2. `MonoRunner.forward` 是照着 SGLang 这个模型的 forward 写的。它按同样的顺序，一个块一个块地调用 kernel。
 3. 没有做成块的部分，例如最后的 norm 和 logits processor，调用 SGLang 自己的代码。
 
-草稿模型是 SGLang 另外加载的一个模型，有自己的 `SPEC`。SGLang 的入口只把主模型的 step 交给 spec，不交草稿模型的 step。所以草稿模型的 `SPEC.build` 自己包住它的 forward：行数在支持范围内的草稿 step 使用 kernel，其他的 step 调用原来的 forward。
+草稿模型是 SGLang 另外加载的一个模型，有自己的 `SPEC`。它的 step 怎么接管，要看是哪一种：
 
-DSpark 的草稿模型不用包。SGLang 把它的草稿 step 当作 verify step 交给 spec，每个请求的行数由 `SPEC` 的 `tokens_per_request` 给出。例子见 `deepseek_v41_flash/draft.py`。
+- **NextN**：SGLang 的入口不交出它的 step，所以它的 `SPEC.build` 自己包住草稿模型的 forward：行数在支持范围内的 step 使用 kernel，其他的 step 调用原来的 forward。例子见 `glm53/draft.py`。
+- **DSpark**：SGLang 把它的 step 当作 verify step 交给 spec，不用包。每个请求的行数由 `SPEC` 的 `tokens_per_request` 给出。例子见 `deepseek_v41_flash/draft.py`。
 
 ### 4.2 对照开关
 

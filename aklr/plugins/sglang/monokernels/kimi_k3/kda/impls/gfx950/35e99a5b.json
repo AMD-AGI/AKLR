@@ -2,6 +2,7 @@
   "operator": "sglang.kimi_k3_kda@1",
   "description": "A Kimi-K3 KDA layer's attention on one rank of 8 in a verify step of one request of 8 tokens with the ReplaySSM ring, from the stream entering the layer to o_proj's input, in one launch: every workgroup of a persistent grid, one a CU, runs the stages that fall on it (the attention-side attention-residual read, the merged in-projection against the read's rows, and for each head and 16 rows of its memory the causal convolution, the forget gate's up-projection and gates, the delta rule over the request's tokens from its slot's committed memory, and the gated output norm). The request's window line and its slot's ring rows are written in sglang's pools; the bank, the committed convolution state and the memory are read only. A stage hands its results on through tagged mailboxes in device memory past every cache. The launch of a count of bank rows is built and compiled at the first call of it; its waits have a deadline of 60 s, past which the launch is stopped",
   "authors": [
+    "kyle-256",
     "xiaobochen-amd"
   ],
   "arch": "gfx950",
