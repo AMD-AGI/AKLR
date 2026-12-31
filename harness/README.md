@@ -24,6 +24,7 @@ harness 是给 agent 用的部分：`skills/` 是做一类任务的流程，`kno
 | `bad-cases` | agent 在 AKLR 里犯过的错，review 和提交 PR 时对照检查 |
 | `root-cause-fix` | 修 bug 时先找到根因 |
 | `upgrade-stack` | 升级 `stack.json` 里的 SGLang、vLLM 和 aiter，修改受影响的算子，提交 PR |
+| `release` | 写一个版本的发布说明，或者给最新的版本打补丁。不批准，也不发布 |
 | `tdd` | 先写失败的测试，再改代码 |
 | `report-progress` | 长时间的任务定时报告进度 |
 
@@ -41,7 +42,7 @@ harness 是给 agent 用的部分：`skills/` 是做一类任务的流程，`kno
 
 ## 5 automations
 
-`automations/` 在 GitHub 上自动运行：定期升级依赖，完成 issue 里的普通任务，诊断失败。它只开草稿 PR，不合并。有哪些流程、怎么使用和修改，见同一目录的 [README.md](automations/README.md)。
+`automations/` 在 GitHub 上自动运行：定期升级依赖和发布版本，完成 issue 里的普通任务，诊断失败。它不合并 PR，发布版本要等人批准。有哪些流程、怎么使用和修改，见同一目录的 [README.md](automations/README.md)。
 
 它的 Python 不按本仓库的代码规范写，所以 ruff 的 lint 不检查它和它的测试；ruff 的格式化和其他 pre-commit 检查照常运行。
 
