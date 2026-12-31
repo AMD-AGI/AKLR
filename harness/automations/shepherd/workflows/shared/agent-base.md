@@ -30,6 +30,8 @@ pre-steps:
       mkdir -p "$RUNNER_TEMP/gh-cli"
       tar -xzf "$archive" -C "$RUNNER_TEMP/gh-cli" --strip-components=1
       echo "$RUNNER_TEMP/gh-cli/bin" >> "$GITHUB_PATH"
+      # gh-aw looks for its own program on PATH, or for one that all users may run; the umask here is 0077
+      echo "$HOME/.local/share/gh/extensions/gh-aw" >> "$GITHUB_PATH"
 
 network:
   allowed: [defaults, github, llm-api.amd.com]

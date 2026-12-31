@@ -592,13 +592,7 @@ jobs:
       - name: Install gh
         env:
           SHA256: "ca6e7641214fbd0e21429cec4b64a7ba626fd946d8f9d6d191467545b092015e"
-        run: |
-          archive="$RUNNER_TEMP/gh.tar.gz"
-          curl -fsSL --retry 3 -o "$archive" https://github.com/cli/cli/releases/download/v2.83.2/gh_2.83.2_linux_amd64.tar.gz
-          echo "$SHA256  $archive" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/gh-cli"
-          tar -xzf "$archive" -C "$RUNNER_TEMP/gh-cli" --strip-components=1
-          echo "$RUNNER_TEMP/gh-cli/bin" >> "$GITHUB_PATH"
+        run: "archive=\"$RUNNER_TEMP/gh.tar.gz\"\ncurl -fsSL --retry 3 -o \"$archive\" https://github.com/cli/cli/releases/download/v2.83.2/gh_2.83.2_linux_amd64.tar.gz\necho \"$SHA256  $archive\" | sha256sum -c -\nmkdir -p \"$RUNNER_TEMP/gh-cli\"\ntar -xzf \"$archive\" -C \"$RUNNER_TEMP/gh-cli\" --strip-components=1\necho \"$RUNNER_TEMP/gh-cli/bin\" >> \"$GITHUB_PATH\"\n# gh-aw looks for its own program on PATH, or for one that all users may run; the umask here is 0077\necho \"$HOME/.local/share/gh/extensions/gh-aw\" >> \"$GITHUB_PATH\"\n"
 
       - name: Checkout repository (gh-aw default)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
