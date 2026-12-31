@@ -177,7 +177,7 @@
 | `sglang/kernels` | 只接管名字不以下划线开头的函数。参数的名字、顺序和默认值与它相同。目录的位置与 SGLang 的源文件对应 | [README](../aklr/plugins/sglang/kernels/README.md) 第 3 节 |
 | `sglang/layers` | 子类只继承被接管的那个类，只重写它已有的方法 | [README](../aklr/plugins/sglang/layers/README.md) 第 3 节 |
 | `sglang/models` | 新增模型，或者在模型里新增一块计算，先提 issue，同意后再写。整个模型要比 SGLang 快 | [README](../aklr/plugins/sglang/models/README.md) 第 2、3 节 |
-| `sglang/monokernels` | 一个声明只支持对照过的 SGLang 版本。缺少 kernel 时报错退出。等待别的卡最多 60 秒 | [README](../aklr/plugins/sglang/monokernels/README.md) 第 3 节 |
+| `sglang/monokernels` | 一个声明只支持对照过的 SGLang 版本。kernel 只通过 `choose_kernels` 来选，缺少时报错退出。等待别的卡最多 60 秒 | [README](../aklr/plugins/sglang/monokernels/README.md) 第 3 节 |
 | `vllm/custom_ops` | 子类只继承被接管的那个类。重写的方法里只调用 `dispatcher`，不加别的代码 | [README](../aklr/plugins/vllm/custom_ops/README.md) 第 3 节 |
 | `vllm/pluggable_layers` | 同上 | [README](../aklr/plugins/vllm/pluggable_layers/README.md) 第 3 节 |
 | `vllm/models` | 构造函数照抄 vLLM 的，只改创建 AKLR 模块的那几处 | [README](../aklr/plugins/vllm/models/README.md) 第 3 节。GLM-5.3 整步推理的见 [mono 的 README](../aklr/plugins/vllm/models/glm53/mono/README.md) 第 3 节 |

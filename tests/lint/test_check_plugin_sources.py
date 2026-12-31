@@ -703,3 +703,57 @@ def test_a_file_that_loads_without_an_engine_is_no_finding(code):
 )
 def test_an_engine_a_file_loads_through_a_call_is_found(code):
     assert sources.check_lazy_engine_imports({INITIALIZER: code})
+
+
+MONO = PLUGINS / "sglang/monokernels/demo"
+MONO_DECL = (
+    '"""Demo."""\nfrom aklr.plugins.sglang.monokernels import sgl_monokernel\n'
+    'sgl_monokernel(package=__name__, architecture="Demo", model_type="demo", version="==1")\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "code"),
+    [
+        ("__init__.py", "CONFIG = {'hidden': 1}"),
+        ("__init__.py", "import torch"),
+        ("__init__.py", "def register(): ..."),
+        ("spec.py", "from aklr.core.runtime import dispatcher"),
+        ("spec.py", "def run():\n    from aklr.core import runtime"),
+        ("spec.py", "import os\nON = os.environ.get('MY_SWITCH')"),
+        ("draft.py", "from aklr.core.platform.env import env_flag"),
+        ("check.py", "import triton"),
+        ("spec.py", "def forward(): ...\nlayer.forward = forward"),
+        ("spec.py", "model.forward = wrap(model.forward)"),
+        ("spec.py", "def mine(): ...\nmodel.logits_processor._get_logits = mine"),
+        ("spec.py", "model.layers[0].mlp = lambda x: x"),
+        ("spec.py", "from sglang.srt.a import Runner\nRunner.__call__ = wrap(Runner)"),
+        ("check.py", "setattr(layer, name, mine)"),
+        ("draft.py", "def forward(): ...\nmodel.model.forward = forward"),
+        ("spec.py", "def forward(): ...\nlayer.forward: object = forward"),
+        ("layers/helper.py", "from aklr.core.runtime import dispatcher"),
+        ("layers/helper.py", "layer.forward = wrap(layer.forward)"),
+    ],
+)
+def test_a_mono_models_files_declare_choose_kernels_and_change_nothing(file, code):
+    source = (MONO_DECL if file == "__init__.py" else "") + code
+    (error,) = sources.check_monokernels({MONO / file: source})
+    assert "monokernels/README.md" in error
+
+
+@pytest.mark.parametrize(
+    ("file", "code"),
+    [
+        ("__init__.py", MONO_DECL),
+        ("spec.py", "from aklr.plugins.sglang.monokernels.choose import choose_kernels, is_checking"),
+        ("spec.py", "def run(self): ...\nclass A:\n    def __init__(self, m):\n        self.run = run"),
+        ("spec.py", "output.hidden_states = streams"),
+        ("spec.py", "def put(self, name, x):\n    setattr(self, name, x)"),
+        ("draft.py", "def forward(): ...\nmodel.forward = forward"),
+        ("layers/baseline.py", "import os\nimport aiter\nsetattr(weight, 'is_shuffled', True)"),
+        ("../choose.py", "from aklr.core.runtime import select"),
+    ],
+)
+def test_what_a_mono_model_may_do_is_no_finding(file, code):
+    path = MONO.parent / "choose.py" if file == "../choose.py" else MONO / file
+    assert not sources.check_monokernels({path: code})

@@ -53,6 +53,7 @@ def check(files: dict[Path, str]) -> list[str]:
         *check_reference_independence(files),
         *check_lazy_engine_imports(files),
         *check_unit_boundaries(files),
+        *check_monokernels(files),
     ]
 
 
@@ -1029,6 +1030,99 @@ def _check_unit_imports(path: Path, tree: ast.Module, own: Path | None, units: s
         f"{path}:{line}: {name} is code of {unit}/, and {rule}: see {layout.RULES}, section 5"
         for (line, unit), name in sorted(names.items(), key=lambda item: (item[0][0], str(item[0][1])))
     ]
+
+
+# ---- mono kernels: what may a model's own files do? ----
+
+_MONOKERNELS = PLUGINS / "sglang/monokernels"
+_RUN_SGLANG = ("baseline.py", "initializer.py")  # as sglang does, by whatever that takes: not checked
+# what runs a kernel, or switches one, without choose_kernels
+_AROUND_CHOOSE_KERNELS = (
+    "aiter", "vllm", "triton", "flydsl", "ctypes", "os", "aklr.core.runtime", "aklr.core.platform.env",
+)  # fmt: skip
+
+
+def check_monokernels(files: dict[Path, str]) -> list[str]:
+    """A mono model's __init__.py declares it and does nothing else. The other files of its directory take
+    AKLR's kernels from choose_kernels alone, and replace no method of sglang's.
+    """
+    errors = []
+    for path, tree in _parse(files).items():
+        below = path.relative_to(_MONOKERNELS).parts if path.is_relative_to(_MONOKERNELS) else ()
+        if len(below) < 2 or path.name in _RUN_SGLANG:
+            continue
+        if below[1] == "__init__.py":
+            found = _more_than_declarations(tree)
+        else:
+            found = [*_ways_around_choose_kernels(path, tree), *_replaced_methods(path, tree)]
+        errors += [f"{path}:{line}: {what}: see {_MONOKERNELS}/README.md, section 3" for line, what in found]
+    return errors
+
+
+def _more_than_declarations(tree: ast.Module) -> Iterator[tuple[int, str]]:
+    """Wrong:  CONFIG = {"hidden_size": 6144}
+    Right:  from aklr.plugins.sglang.monokernels import sgl_monokernel, and sgl_monokernel(...)
+    """
+    for node in tree.body:
+        value = node.value if isinstance(node, ast.Expr) else None
+        is_docstring = isinstance(value, ast.Constant)
+        declares = isinstance(value, ast.Call) and ast.unparse(value.func) == "sgl_monokernel"
+        imports = isinstance(node, ast.ImportFrom) and [item.name for item in node.names] == [
+            "sgl_monokernel"
+        ]
+        if not (is_docstring or declares or imports):
+            yield node.lineno, "this file only calls sgl_monokernel: sglang loads it whatever model it serves"
+
+
+def _ways_around_choose_kernels(path: Path, tree: ast.Module) -> Iterator[tuple[int, str]]:
+    """Wrong:  from aklr.core.runtime import dispatcher
+    Why:    with no kernel for a call, it runs sglang's own code, and nobody is told.
+    Right:  from aklr.plugins.sglang.monokernels.choose import choose_kernels
+    """
+    for found in _imports(path, tree, ast.walk(tree)):
+        if _is_in_module(found.name, _AROUND_CHOOSE_KERNELS):
+            yield (
+                found.line,
+                f"a mono model does not import {found.name}: its kernels come from choose_kernels, and it"
+                " reads no switch of its own",
+            )
+
+
+def _replaced_methods(path: Path, tree: ast.Module) -> Iterator[tuple[int, str]]:
+    """Wrong:  layer.forward = forward; LogitsProcessor._get_logits = mine; setattr(model, name, mine)
+    Right:  model.forward = forward   in draft.py: sglang's entry hands no step of a draft model over
+    Right:  output.hidden_states = x  a value, not a method
+    """
+    imported = _imported_names_of(tree)
+    functions = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and ast.unparse(node.func) in ("setattr", "delattr"):
+            changed = [ast.unparse(node)] if ast.unparse(node.args[0]) != "self" else []
+        elif isinstance(node, ast.Assign | ast.AnnAssign) and node.value:
+            is_function = isinstance(node.value, ast.Lambda) or ast.unparse(node.value) in functions
+            changed = [
+                ast.unparse(target)
+                for target in _targets(node)
+                if isinstance(target, ast.Attribute)
+                and ast.unparse(target.value) != "self"
+                and (is_function or target.attr == "forward" or _root(target) in imported)
+            ]
+        else:
+            continue
+        for what in changed:
+            if (path.name, what) != ("draft.py", "model.forward"):
+                yield (
+                    node.lineno,
+                    f"{what} changes an object of sglang's: take it over in sglang/kernels, sglang/layers or"
+                    " sglang/models instead",
+                )
+
+
+def _root(node: ast.expr) -> str:
+    """The name an expression begins with: a for a.b[0].c."""
+    while isinstance(node, ast.Attribute | ast.Subscript):
+        node = node.value
+    return ast.unparse(node)
 
 
 # ---- units: which operator or model is a file of? ----
