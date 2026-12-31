@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
   "contract_id": "mxfp8_moe_swiglu_oai@1.0",
-  "description": "SGLang's fused_moe_mxfp8_native on one rank: each 1 x 32 block of hidden_states quantized to MXFP8 (fp8 e4m3 at an e8m0 scale 2**ceil(log2(amax / 448))); for each token's route to expert e = topk_ids[t, j], gate and up the halves of x @ w13[e].T with w13's e8m0 scales per 1 x 32, g = min(gate, swiglu_limit), y = g * sigmoid(swiglu_alpha * g) * (clamp(up, -swiglu_limit, swiglu_limit) + swiglu_beta) in float32, rounded to bf16 and quantized to MXFP8 as the rows are, the route's output y @ w2[e].T times topk_weights[t, j]; out[t] the sum of the token's routes, rounded to bf16 once. This rank's share, which the caller all-reduces over the ranks.",
+  "description": "SGLang's fused_moe_mxfp8_native on one rank: each 1 x 32 block of hidden_states quantized to MXFP8 (fp8 e4m3 at an e8m0 scale 2**ceil(log2(amax / 448))); for each token's route to expert e = topk_ids[t, j], gate and up the halves of x @ w13[e].T with w13's e8m0 scales per 1 x 32, g = min(gate, swiglu_limit), y = g * sigmoid(swiglu_alpha * g) * (clamp(up, -swiglu_limit, swiglu_limit) + swiglu_beta) in float32, rounded to bf16 and quantized to MXFP8 as the rows are, the route's output y @ w2[e].T times topk_weights[t, j]; out[t] the sum of the token's routes, rounded to bf16 once, a route with e = -1 (another rank's expert under expert parallelism) contributing nothing. This rank's share, which the caller all-reduces over the ranks.",
   "op_type": "mxfp8_moe",
   "axes": {
     "n_tokens": {
@@ -133,12 +133,12 @@
         "hi": 127,
         "distinct": true
       },
-      "description": "Each route's expert, distinct within a row: one of the experts this rank holds."
+      "description": "Each route's expert: one of the experts this rank holds, distinct within a row, or -1 for another rank's (ep_size > 1)."
     },
     "swiglu_alpha": {
       "shape": null,
       "dtype": "float32",
-      "description": "The SwiGLU's sigmoid slope: gpt-oss's and MiniMax-M3's 1.702, which float32 does not hold exactly, so an interval around it."
+      "description": "The SwiGLU's sigmoid slope: gpt-oss's and MiniMax-M3's 1.702, as the doubles that round to its float32, the precision the SwiGLU computes in."
     },
     "swiglu_beta": {
       "shape": null,

@@ -38,11 +38,13 @@ class Mxfp8MoeSwigluOaiReference(OpReference):
         **_,
     ):
         """Each route through its expert's gate-up GEMM, the clamped SwiGLU and the down GEMM, weighted, and
-        the token's routes summed."""
+        the token's routes summed; a route to another rank's expert (-1) is zero."""
         x = mxfp8(hidden_states.float())
         ids = topk_ids.long()
         routes = x.new_zeros((*ids.shape, x.shape[-1]))
         for expert in ids.unique().tolist():
+            if expert < 0:
+                continue
             routed = ids == expert
             tokens = routed.nonzero(as_tuple=True)[0]  # a row's ids are distinct
             gate, up = (x[tokens] @ _weight(w13[expert], w13_scale[expert]).mT).chunk(2, dim=-1)
