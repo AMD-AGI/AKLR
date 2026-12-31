@@ -73,7 +73,7 @@ CI 还没有全部实现。第 3、5 步的评测，以及由 CI 写入结果文
 | `tests/` | 框架的测试 | [README](../tests/README.md) |
 | `harness/skills/` | agent 做一类任务的流程，例如提交 PR、review kernel 的 PR。skill 只写流程，讲到某个目录的规则时指向它的 README。工具跟着使用它的 skill 放 | [README](../harness/README.md) |
 | `harness/knowledge/` | 怎样把 kernel 写得更快：与 AKLR 无关的优化知识和案例 | [README](../harness/README.md) |
-| `harness/kernelforge/` | 让 agent 反复优化一个 kernel 的工具，不依赖 AKLR | [README](../harness/kernelforge/README.md) |
+| `harness/kernelforge/` | 让 agent 反复修改一个 kernel，使它更快。独立的工具，与 `aklr/` 互不依赖 | [README](../harness/kernelforge/README.md) |
 
 依赖的方向：core 不依赖 evaluation 和 plugins；evaluation 和 plugins 都依赖 core；plugins 不依赖 evaluation。
 

@@ -59,7 +59,7 @@ aklr = [
 line-length = 110
 # keep the excludes below when a file is named on the command line, as editors do
 force-exclude = true
-# KernelForge keeps the style it was written in, so that it can be compared with its source: harness/kernelforge/README.md
+# KernelForge keeps its own style, not docs/code_style.md: harness/README.md, section 4
 extend-exclude = ["harness/kernelforge"]
 
 [tool.ruff.lint]
