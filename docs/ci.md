@@ -311,6 +311,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 | `workflows/reusable-plugin.yaml` | 一个 plugin 从 `build wheel` 到 `speed` 的步骤，`ci.yaml` 对每个 plugin 调用一次。单独一个文件，是因为 `needs` 只能等一个 matrix 的全部 job，写在一起，plugin 之间就要互相等 |
 | `workflows/reusable-build-wheel.yaml` | 构建 wheel。单独一个文件，是为了以后的端到端和发布也能调用 |
 | `workflows/change-check.yaml` | 改动检查 |
+| `workflows/*.lock.yml` | 自动化，由脚本生成，见 [../harness/automations/README.md](../harness/automations/README.md) |
 | `actions/setup-torch-cpu` | 在 GitHub 的机器上安装 Python 和 CPU 版的 torch |
 | `actions/setup-aiter` | 安装 `stack.json` 指定的 aiter |
 | `actions/setup-rocjitsu` | 安装 `race` 和 `waitcheck` 用的工具 |

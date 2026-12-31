@@ -73,6 +73,7 @@ CI 还没有全部实现。第 3、5 步的评测，以及由 CI 写入结果文
 | `tests/` | 框架的测试 | [README](../tests/README.md) |
 | `harness/skills/` | agent 做一类任务的流程，例如提交 PR、review kernel 的 PR。skill 只写流程，讲到某个目录的规则时指向它的 README。工具跟着使用它的 skill 放 | [README](../harness/README.md) |
 | `harness/knowledge/` | 怎样把 kernel 写得更快：与 AKLR 无关的优化知识和案例 | [README](../harness/README.md) |
+| `harness/automations/` | 不需要人值守的流程，例如升级依赖 | [README](../harness/automations/README.md) |
 
 依赖的方向：core 不依赖 evaluation 和 plugins；evaluation 和 plugins 都依赖 core；plugins 不依赖 evaluation。
 
@@ -101,7 +102,6 @@ CI 还没有全部实现。第 3、5 步的评测，以及由 CI 写入结果文
 
 | 位置 | 内容 |
 |---|---|
-| `harness/automations/` | 不需要人值守的流程，例如长时间的优化任务、巡检 |
 | `benchmarks/` | 端到端的测试：启动真实的服务，打开和关闭 AKLR 各运行一次，比较速度和精度 |
 
 **kernel 优化工具怎样接入。** AKLR 自己定义任务的格式，并提供导出和导入的工具。各个优化工具自己适配这个格式，AKLR 不为某一个工具写专门的代码。任务的格式还没有确定。

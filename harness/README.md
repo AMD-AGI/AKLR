@@ -1,6 +1,6 @@
 # AKLR 的 harness
 
-harness 是给 agent 用的部分：`skills/` 是做一类任务的流程，`knowledge/` 是写快 kernel 的知识。它不被 `aklr/` 的代码引用，改动它不影响框架和评测。
+harness 是给 agent 用的部分：`skills/` 是做一类任务的流程，`knowledge/` 是写快 kernel 的知识，`automations/` 是不需要人值守的流程，见 [它的 README](automations/README.md)。它不被 `aklr/` 的代码引用，改动它不影响框架和评测。
 
 ## 1 在仓库里使用
 
@@ -23,6 +23,8 @@ harness 是给 agent 用的部分：`skills/` 是做一类任务的流程，`kno
 | `review-kernel-pr` | review 一个 kernel 的 PR：接入、正确性、边界情况、性能、比较是否公平、有没有钻评测的空子 |
 | `bad-cases` | agent 在 AKLR 里犯过的错，review 和提交 PR 时对照检查 |
 | `root-cause-fix` | 修 bug 时先找到根因 |
+| `babysit-pr` | 跟进一个 PR：修 CI，处理 review，直到检查全部通过 |
+| `upgrade-stack` | 升级 `stack.json` 里的 SGLang、vLLM 和 aiter |
 | `tdd` | 先写失败的测试，再改代码 |
 | `report-progress` | 长时间的任务定时报告进度 |
 
@@ -34,4 +36,4 @@ harness 是给 agent 用的部分：`skills/` 是做一类任务的流程，`kno
 
 ## 4 测试
 
-`tests/kernel_optimization_book/` 测 book 的维护脚本，只需要 CPU，要装 pytest 和 PyYAML。从仓库的根目录运行 `python3 -m pytest harness/tests`，改了书的维护脚本时提交前运行。它和 book 一样不经过 ruff 的 lint。
+`tests/kernel_optimization_book/` 测 book 的维护脚本，只需要 CPU，要装 pytest 和 PyYAML。从仓库的根目录运行 `python3 -m pytest harness/tests`，改了书的维护脚本时提交前运行。它和 book 一样不经过 ruff 的 lint。`tests/shepherd/` 测自动化，见 [automations/README.md](automations/README.md) 第 5 节。
