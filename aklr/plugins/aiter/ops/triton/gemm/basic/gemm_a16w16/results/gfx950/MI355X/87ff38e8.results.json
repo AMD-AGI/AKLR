@@ -41,7 +41,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01084, "baseline_ms": 0.01436}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01085, "baseline_ms": 0.01436}}
       ]
     },
     {
@@ -72,7 +72,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01096, "baseline_ms": 0.02045}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0109, "baseline_ms": 0.02041}}
       ]
     },
     {
@@ -103,7 +103,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01439, "baseline_ms": 0.0189}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01434, "baseline_ms": 0.01887}}
       ]
     },
     {
@@ -134,7 +134,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0154, "baseline_ms": 0.06974}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0154, "baseline_ms": 0.06985}}
       ]
     },
     {
@@ -165,7 +165,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01893, "baseline_ms": 0.06947}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01895, "baseline_ms": 0.06959}}
       ]
     }
   ]

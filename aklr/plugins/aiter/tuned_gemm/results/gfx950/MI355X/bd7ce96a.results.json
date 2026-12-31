@@ -39,7 +39,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00234, "baseline_ms": 0.008008}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002337, "baseline_ms": 0.007987}}
       ]
     }
   ]

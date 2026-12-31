@@ -41,7 +41,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004681, "baseline_ms": 0.006848}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004628, "baseline_ms": 0.006565}}
       ]
     },
     {
@@ -72,7 +72,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004698, "baseline_ms": 0.006752}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004667, "baseline_ms": 0.006637}}
       ]
     },
     {
@@ -103,7 +103,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004739, "baseline_ms": 0.006514}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004703, "baseline_ms": 0.006584}}
       ]
     },
     {
@@ -134,7 +134,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00485, "baseline_ms": 0.006746}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004817, "baseline_ms": 0.006826}}
       ]
     },
     {
@@ -165,7 +165,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005037, "baseline_ms": 0.006066}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005037, "baseline_ms": 0.006055}}
       ]
     },
     {
@@ -196,7 +196,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005561, "baseline_ms": 0.006214}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005556, "baseline_ms": 0.006212}}
       ]
     },
     {
@@ -227,7 +227,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006702, "baseline_ms": 0.007574}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006733, "baseline_ms": 0.007554}}
       ]
     },
     {
@@ -258,7 +258,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008326, "baseline_ms": 0.009559}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00832, "baseline_ms": 0.009525}}
       ]
     }
   ]
