@@ -55,6 +55,14 @@ Three checks that settle "did my change run?":
   `NN_final_isa.s` under `$FLYDSL_DUMP_DIR/<kernel>/` (default `~/.flydsl/debug`). How to read the dump:
   `../gemm/mainloop.md` §10.
 
+Sizes a dispatcher's key leaves out compile inside a later capture:
+- Context buckets, split mode and merge count that select lazily compiled variants under one warmed dispatch key:
+  compile every variant the key can reach on its first eager call.
+- FlyDSL loads a compiled kernel lazily on its first launch, so compiling alone still loads inside a capture: launch
+  every entry a call at another `max_pages` can select once, on a one-row dummy.
+- A bound derived from such sizes and passed as `BOUND: fx.Constexpr[int]` compiles after the first call: count the
+  compiled kernels around each check, graph capture included.
+
 ## Start from the symptom
 | What you observe | Causes to check | Section |
 |---|---|---|

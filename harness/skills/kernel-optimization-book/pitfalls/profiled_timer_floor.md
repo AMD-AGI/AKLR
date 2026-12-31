@@ -34,6 +34,7 @@ sources:
   - cases/mla_absorb_fp8_weight_gluon.md
   - cases/mla_qkv_a_norm_gluon_hidden6144.md
   - cases/mla_query_heads_fp8_pack.md
+  - cases/moe_router_experts_gluon_dim4096.md
   - cases/moe_router_sqrtsoftplus_shared_slot_triton.md
   - cases/mxfp4_latent_moe_gluon_dim7168.md
   - cases/mxfp4_moe_gluon_dim6144.md

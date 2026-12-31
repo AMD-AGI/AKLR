@@ -170,6 +170,22 @@ In FlyDSL: `../flydsl/gemm.md` § measurement §6.
 - Replay the framework's own launches at that row count: past its merged-projection limit it runs two GEMMs, and one
   merged GEMM is a different opponent.
 - A separate cast in the baseline that the framework fuses into another launch inflates the speedup.
+- Charge the baseline only what the framework runs, or the speedup is inflated:
+  - `moe_sorting` already zeroes the `moe_buf` it returns: a second `zero_()` is GPU work the framework's chain does
+    not perform.
+  - Return the framework's own native buffers: device copies into the bench's output buffers are added to every timed
+    baseline call.
+  - Request boundaries and local lengths the framework holds already are prepared outside the timed baseline call, not
+    recomputed inside it.
+  - A `torch.stack` that only packs metadata fields the framework has already produced adds GPU packing launches.
+  - Where the kernel replaces only the merge, run the `masked_fill_` kernels before it in the baseline only for calls
+    whose replaced path masks.
+- A baseline that accumulates into its own clone of `moe_buf` over repeated calls still times right; zeroing it inside
+  the call adds a memset the framework does not pay for.
+- A timer that sums every kernel's device time gives no credit for shared and routed experts that the framework's path
+  overlaps on two streams: compare such widths on a concurrent clock.
+- Ask the installed framework which front it runs (fp32 or bf16 logits, a cast of the correction bias) and replay that
+  branch call for call: a version upgrade changes it under an unchanged baseline.
 
 ## 8. Autotune races
 

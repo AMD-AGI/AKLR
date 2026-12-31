@@ -86,6 +86,21 @@ right on any state, so no check fails either.
 - For an op that updates its state in place, quote the speedup timed with the state refreshed (form 3).
 - To roll back a tuning run, return to the newest commit whose source contains no such machinery, not the newest that
   times clean.
+- A baseline's step key covers every tensor it reads, `v_cache` included, and compares live identities through weak
+  references: a pointer/version key confuses new tensors with freed inputs. Inference tensors contribute `None` as
+  their version, so in-place changes leave such a key unchanged: remake the step on every call outside a capture.
+  State the framework already holds is packed outside the timed calls and packed again when an input was updated in
+  place.
+- A partial-logit buffer cached per shape is shared by overlapping same-shape calls, and another stream overwrites it
+  between the two launches: allocate the partials in the call.
+- Peer buffer, epoch and KV workspace kept per stream and set up at its first call let overlapping calls on different
+  streams share no word; every rank must then meet its streams in the same order.
+- A cached zero buffer first allocated during graph capture belongs to that graph, and another stream can read it
+  before its asynchronous zero-fill completes: build it at load and publish it after a device synchronize.
+- Two calls that use one epoch concurrently can be caught in the launch, in a replayed graph too: carry the epoch in
+  the word the workgroups count themselves out on, and fail on another epoch or on too many counted out. That exit
+  check in the count each workgroup takes anyway adds no memory access, but a launch that finished before the other
+  moved the epoch words has already handed its output on.
 
 ## Scope
 

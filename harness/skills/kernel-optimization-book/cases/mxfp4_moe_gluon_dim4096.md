@@ -9,7 +9,7 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the block on aiter with the shared expert apart, on one stream, one run per kernel", value: "1.181–2.906 at the 32 token counts from 1 to 16384", gpu: MI355X, workload: "model dim 4096, 512 routed MXFP4 experts, top-10, intermediate dim 256, bf16 shared expert of intermediate dim 256", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the block on aiter with the shared expert apart, on one stream, one run per kernel", value: "1.181–2.871 at the 32 token counts from 1 to 16384", gpu: MI355X, workload: "model dim 4096, 512 routed MXFP4 experts, top-10, intermediate dim 256, bf16 shared expert of intermediate dim 256", date: "2026-12"}
   - {metric: "speedup over what SGLang runs for the router and experts on aiter, the MXFP4 shared expert fused in, one run per kernel", value: "1.119–1.427 at the 10 token counts from 4 to 40", gpu: MI355X, workload: "model dim 4096, 513 MXFP4 expert slots, top-10 and the shared slot, intermediate dim 256", date: "2026-12"}
 ---
 
@@ -77,12 +77,12 @@ was read.
 
 ## Mechanism
 
-The whole block, shared expert apart: 23 kernels, speedup and time one run each *(field, E1)*, and what the host
+The whole block, shared expert apart: 23 kernels, speedup and time one run each *(field, E1)*, at 1 token a later run *(field, E3)*, and what the host
 entry launches:
 
 | Tokens | Speedup | Time, µs | Launches | Launched, in order |
 |---|---|---|---|---|
-| 1 | 2.906 | 14.1 | 3 | `_prepare` → `_project` → `_finish` |
+| 1 | 2.732 | 12.8 | 3 | `_prepare` → `_project` → `_finish` |
 | 2; 4 | 2.871; 2.249 | 14.9; 20.8 | 3 | the same three names, a kernel each |
 | 8 | 1.891 | 31.5 | 3 | `_prepare` → `_project` → `_finish_batched` |
 | 16 | 1.474 | 54.2 | 3 | `_m16_prepare` → `_m16_up` → `_m16_finish` |
@@ -273,10 +273,13 @@ them. The layouts are written for K 256 or 512 and N 64 or 128 ([triton/moe](../
 ## Result
 
 The speedups and times are in § Mechanism's two tables, one run each against the op's baseline, the ruler's
-settings not recorded *(field, E1, E2)*: first op 2.906 at 1 token falling to 1.181 at 128, then 1.403–1.553 from 1024;
-second op 1.427 and 1.357 (Gluon), 1.119–1.325 (FlyDSL). Nothing else was timed.
+settings not recorded *(field, E1, E2)*: first op 2.871 at 2 tokens falling to 1.181 at 128, then 1.403–1.553 from 1024;
+second op 1.427 and 1.357 (Gluon), 1.119–1.325 (FlyDSL). At 1 token the kernel read 14.1 µs before and 12.8 on a
+tracer whose empty kernel is about 2 µs cheaper *(field, E1, E3)*: the timer's move as much as the kernel's.
+Nothing else was timed.
 
 ## Evidence
 
 - E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): 1: 2.906 (14.1); 2: 2.871 (14.9); 4: 2.249 (20.8); 8: 1.891 (31.5); 16: 1.474 (54.2); 32: 1.404 (80.0); 56: 1.236 (115.0); 64: 1.24 (117.0); 72: 1.223 (128.0); 96: 1.238 (137.0); 120: 1.224 (141.0); 128: 1.181 (148.0); 136: 1.258 (147.0); 144: 1.269 (147.0); 192: 1.243 (157.0); 256: 1.229 (159.0); 1024: 1.42 (181.0); 2048: 1.443 (238.0); 3072: 1.416 (301.0); 4096: 1.55 (333.0); 5120: 1.406 (431.0); 6144: 1.437 (469.0); 7168: 1.403 (544.0); 8192: 1.545 (546.0); 9216: 1.478 (633.0); 10240: 1.494 (674.0); 11264: 1.536 (709.0); 12288: 1.506 (766.0); 13312: 1.535 (820.0); 14336: 1.553 (856.0); 15360: 1.511 (925.0); 16384: 1.513 (968.0); accuracy passed at every size (Qwen2-MoE block, MXFP4 experts, bf16 shared expert apart, model dim 4096, 512 routed experts, top-10, intermediate dim 256)
 - E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later for the Gluon kernel, FlyDSL 0.3.2 or later and Triton 3.4 or later for the FlyDSL kernel (the versions were not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): Gluon kernel 4: 1.427 (20.6); 8: 1.357 (31.7); FlyDSL kernel 12: 1.285 (44.6); 16: 1.119 (58.6); 20: 1.222 (62.3); 24: 1.296 (67.5); 28: 1.308 (71.0); 32: 1.325 (75.9); 36: 1.215 (91.1); 40: 1.254 (93.2); accuracy passed at every size (Qwen2-MoE router + experts, MXFP4 experts with the shared expert in slot 512, model dim 4096, top-10, intermediate dim 256)
+- E3 [2026-12, gfx950 (MI355X), Triton version not recorded, N=1, the speedup over the baseline and the kernel time, one run per kernel, after the baseline's framework moved to SGLang 1.0.0; a kernel tracer that signals only the timed kernels, its other settings not recorded] E1's 1-token kernel: 2.732 (12.8 µs); accuracy passed; confirmed on two GPUs (2026-12, MI355X, Triton 3.8.0, aiter 0.1.31.post1), speedup and kernel time within 4%
