@@ -1,0 +1,38 @@
+{
+  "kernel": "8d1c5b3e",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "4d3979caa03a968713b126870ca1c0d90aca32abcd47cb3c3333750e5e27bbc4",
+    "operator": "5a77cfe2f6cee85933938a70302be07cad1d38b7ad9159f4fb33854add92dbb5",
+    "reference": "f17855cf4c369b7ea682a7fd4a9fd6e9747cc9d5d158fed997d0b8e0b75d2dfa",
+    "baseline": "971bb91dfa4c3d2e96cb65020bb568bc1435c7f51e019088ed4a8fc0c0346001",
+    "initializer": "494ca9776efa0a0a4fb92bbc82659233dc95b85b20bf0f09b11ae52228b985e2",
+    "traces": {"traces/rows_1_16.json": "ca881adb0f43f6063c796004765d2d0800d6ee6909c1ae8bbdb0033c0df0b050"}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.deepseek_v41_embed@1",
+        "axes": {
+          "rows": {"range": [1, 16]},
+          "vocab_rows": {"fixed": 32320},
+          "hidden": {"fixed": 5120},
+          "ranks": {"fixed": 4}
+        },
+        "inputs": {"input_ids": {"tensor": {"dtype": "int64"}}, "embed_weight": {"tensor": {"dtype": "bfloat16"}}},
+        "traces": ["traces/rows_1_16.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00389, "baseline_ms": 0.008662}}
+      ]
+    }
+  ]
+}

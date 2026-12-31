@@ -1,0 +1,33 @@
+{
+  "kernel": "7d1f4ab2",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "779477b565b7226b9c0f0f6e0c1c90863b2c4b1b5db50068d128dfe2106a291f",
+    "operator": "0c0980cd8c44656a3f83c745b7fbb3f2639beeb3d51871cb9cce2cad4cd9030a",
+    "reference": "65ec54add42e0d7f74208178183e99d88985697f4939e7e37f1af59ae0c29164",
+    "baseline": "57db4e12678e4630de808318f784b20afb6f4df9e11149566184d2862410fb43",
+    "initializer": "09d35c8c0ec9dcf4db1d00c6491b282e7a47478cc784bf0eaed983d4191fc37c",
+    "traces": {"traces/rows_1_384.jsonl": "5a3dec8f1a26a313865a043c59ddd76dff0ffc08c1189abb9df3b6372e827c08"}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.argmax@1",
+        "axes": {"rows": {"range": [1, 384]}, "vocab": {"range": [120832, 248320]}},
+        "inputs": {"logits": {"tensor": {"dtype": "float32"}}},
+        "traces": ["traces/rows_1_384.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008974, "baseline_ms": 0.04387}}
+      ]
+    }
+  ]
+}
