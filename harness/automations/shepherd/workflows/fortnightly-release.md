@@ -440,7 +440,8 @@ One call, once: `update_release`, with `tag` (the `version`), `operation` (`repl
 all of them). A call with any other `tag` is refused and writes nothing: this run's draft is the one
 release it can change. Write the call's JSON object to a file outside the checkout and give it on stdin,
 `safeoutputs update_release . < notes.json`: as an argument of the command a body is
-cut at its first apostrophe. No line in the notes credits a model or a tool.
+cut at its first apostrophe. No line in the notes credits a model or a tool. The write blanks out every address that
+does not start with `https://`, such as pip's `git+https://`: link to the section of `README.md` that has the command.
 
 A run that cannot write the notes ends with `noop` and one line that says why. The draft then keeps its
 placeholder, and a draft with its placeholder is not published.
