@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 import types
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -82,11 +83,11 @@ class DslBuilder(PythonBuilder):
 
     def _find(self, path: str) -> Path | None:
         """What was compiled ahead at path, which has a key of all it was compiled from, so any kernel's is
-        right. Raises where there is none and AKLR_DISABLE_JIT is set.
+        right. Raises where there is none, a kernel asks and AKLR_DISABLE_JIT is set.
         """
         caches = list(self._artifacts.values())  # a copy: another thread may be loading a kernel
         found = next((found for cache in caches if (found := cache / path).exists()), None)
-        if found is None and env_flag("AKLR_DISABLE_JIT", default=False):
+        if found is None and env_flag("AKLR_DISABLE_JIT", default=False) and _kernel_asks():
             raise RuntimeError(f"AKLR_DISABLE_JIT is set, and this version is not compiled ahead: {path}")
         return found
 
@@ -380,6 +381,19 @@ def write_sources(sources: dict[str, str], directory: Path) -> None:
 def _package(directory: Path) -> str:
     """The name of the package a kernel's directory is imported as."""
     return f"_aklr_{directory.name}"
+
+
+def _kernel_asks() -> bool:
+    """Whether a version is asked for by a kernel's code: not by an engine's own, nor by Triton for the C
+    module it launches every kernel with, which its cache holds too.
+    """
+    for frame, _ in traceback.walk_stack(sys._getframe()):
+        module = frame.f_globals.get("__name__", "")
+        if module == "triton.runtime.build":
+            return False
+        if module.startswith("_aklr_"):
+            return True
+    return False
 
 
 def _unload(package: str) -> None:

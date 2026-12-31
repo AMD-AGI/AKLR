@@ -832,3 +832,36 @@ def test_with_jit_disabled_a_version_not_compiled_ahead_is_refused(
     with pytest.raises(RuntimeError, match="this version is not compiled ahead"):
         run(*cpu_call(8))
     assert not files_in(cache)
+
+
+@pytest.mark.parametrize("language", DSL)
+def test_with_jit_disabled_an_engines_own_kernel_is_compiled(
+    operator, aot_dir, monkeypatch, request, tmp_path, language
+):
+    cache = request.getfixturevalue(f"{language}_cache")
+    kernel = {"triton": compiled_ahead, "flydsl": flydsl_ahead}[language](operator, aot_dir, [4])
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    build(kernel)
+    source = {"triton": TRITON_SOURCE, "flydsl": FLYDSL_SOURCE}[language]
+    (tmp_path / f"engine_{language}.py").write_text(source)
+    monkeypatch.syspath_prepend(tmp_path)
+    importlib.import_module(f"engine_{language}").run(*cpu_call(8))
+    assert files_in(cache)
+
+
+@needs_triton
+def test_with_jit_disabled_triton_compiles_the_module_it_launches_with(
+    operator, aot_dir, triton_cache, monkeypatch
+):
+    data = triton_file([4])
+    data["sources"]["kernel.py"] = data["sources"]["kernel.py"].replace(
+        "    return -(a + b)",
+        "    from triton.runtime.build import compile_so_from_src\n\n"
+        "    compile_so_from_src('int launch;', name='hip_utils')\n"
+        "    return -(a + b)",
+    )
+    assert build_ahead([put_kernel(operator, "000000b1", data)], here(), aot_dir) == 1
+    aot._set_triton_driver(here())
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    build(Kernel.from_json("000000b1", operator, data))(*cpu_call(4))
+    assert any("hip_utils" in name for name in files_in(triton_cache))
