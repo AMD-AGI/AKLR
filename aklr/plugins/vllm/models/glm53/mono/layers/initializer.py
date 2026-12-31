@@ -179,7 +179,9 @@ def _weights(n: dict[str, int], draws: _Draws, indexes: bool, has_experts: bool)
         weights["index_k_cache"] = _between_blocks(
             torch.cat([values, scales], dim=1).view(n["blocks"], BLOCK_SLOTS, -1)
         )
-    entries = draws.normal(slots, n["kv_bytes"], of=draws.shared).to(FP8)
+    entries = torch.empty(slots, n["kv_bytes"], dtype=FP8, device=draws.device)
+    if torch.cuda.is_available():  # compiling ahead, without one, reads no values
+        entries.copy_(draws.normal(slots, n["kv_bytes"], of=draws.shared))
     weights["kv_cache"] = _between_blocks(
         entries.view(torch.uint8).view(n["blocks"], BLOCK_SLOTS, n["kv_bytes"])
     )

@@ -8,15 +8,19 @@ import os
 import shutil
 import tempfile
 import time
+from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from contextlib import contextmanager
 from dataclasses import replace
 from multiprocessing import get_context
 from pathlib import Path
 
+import torch.distributed as dist
+
 from aklr.core.kernel import Kernel
 from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, cache_directory
 from aklr.core.logger import logger
-from aklr.core.operator import Operator
+from aklr.core.operator import DistOperator, FixedValue, Operator, Workload
 from aklr.core.platform.device import Arch
 from aklr.core.platform.versions import toolchain, unsatisfied_requirements
 
@@ -82,8 +86,9 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
             continue
         precompile = builder.load(replace(kernel, entry=kernel.precompile), cache)
         for workload in kernel.workloads:
-            for inputs in operator.inputs_from_workload(workload, seed=0):
-                precompile(**inputs)
+            with _process_group(operator, workload):
+                for inputs in operator.inputs_from_workload(workload, seed=0):
+                    precompile(**inputs)
         if not any(compiled.glob("*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
     # not read by what loads the artifact
@@ -93,6 +98,24 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
     if compiled.exists():
         shutil.copytree(compiled, directory / "cache", ignore=unread, copy_function=shutil.copyfile)
     return time.monotonic() - started
+
+
+@contextmanager
+def _process_group(operator: type[Operator], workload: Workload) -> Iterator[None]:
+    """For an operator several GPUs compute together, makes this process rank 0 of the workload's ranks, in a
+    group whose communication does nothing.
+    """
+    ranks = workload.axes.get("ranks")
+    if not (issubclass(operator, DistOperator) and isinstance(ranks, FixedValue)):
+        yield
+        return
+    import torch.testing._internal.distributed.fake_pg  # noqa: F401 - registers the backend
+
+    dist.init_process_group("fake", store=dist.HashStore(), rank=0, world_size=ranks.size)
+    try:
+        yield
+    finally:
+        dist.destroy_process_group()
 
 
 def _set_target(kernel: Kernel, cache: Path) -> None:

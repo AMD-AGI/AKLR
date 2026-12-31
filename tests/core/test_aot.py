@@ -38,6 +38,7 @@ from tests.fake_op.kernels import (
     another_arch,
     asm_kernel_file,
     call,
+    dist_workload,
     here,
     hip_kernel_file,
     kernel_file,
@@ -583,6 +584,20 @@ def test_the_workloads_of_all_files_of_one_code_are_compiled(operator, aot_dir, 
         for kernel_id, m in {"000000b1": 4, "000000b2": 8}.items()
     ]
     assert build_ahead(files, here(), aot_dir) == 1
+    assert len(list((aot_dir / here()).glob("*/cache/*/*.hsaco"))) == 2
+
+
+@needs_triton
+def test_a_kernel_of_several_gpus_is_compiled_for_the_ranks_of_each_workload(
+    dist_operator, aot_dir, triton_cache
+):
+    source = TRITON_SOURCE.replace("(a, b, negate=False)", "(x)").replace(
+        "add.warmup(a, b, a, a.numel(), a.shape[0], grid=(1,))",
+        "add.warmup(x, x, x, x.numel(), torch.distributed.get_world_size(), grid=(1,))",
+    )
+    data = kernel_file([dist_workload(2), dist_workload(8)], "import torch\n" + source)
+    file = put_kernel(dist_operator, "000000b1", data | {"precompile": "kernel.py::compiles"})
+    assert build_ahead([file], here(), aot_dir) == 1
     assert len(list((aot_dir / here()).glob("*/cache/*/*.hsaco"))) == 2
 
 

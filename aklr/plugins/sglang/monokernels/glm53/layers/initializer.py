@@ -186,7 +186,9 @@ def _weights(n: dict[str, int], draws: _Draws, indexes: bool, has_experts: bool)
         weights["index_k_cache"] = torch.cat(
             [pages, key_scales.view(n["index_pages"], INDEX_PAGE).view(torch.uint8)], dim=1
         )
-    weights["kv_cache"] = draws.normal(n["kv_slots"], 1, n["d_kv"], of=draws.shared).to(FP8)
+    weights["kv_cache"] = torch.empty(n["kv_slots"], 1, n["d_kv"], dtype=FP8, device=draws.device)
+    if torch.cuda.is_available():  # compiling ahead, without one, reads no values
+        weights["kv_cache"].copy_(draws.normal(n["kv_slots"], 1, n["d_kv"], of=draws.shared))
     weights["cos_cache"] = angles.cos().to(torch.bfloat16).to(draws.device).view(-1, 1, 1, half)
     weights["sin_cache"] = angles.sin().to(torch.bfloat16).to(draws.device).view(-1, 1, 1, half)
     weights["input_norm_weight"] = draws.norm_weight(d_model)

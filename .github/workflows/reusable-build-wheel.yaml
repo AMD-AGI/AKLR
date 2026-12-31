@@ -67,7 +67,9 @@ jobs:
           for arch in $archs; do
             echo "::group::$arch"
             # nproc tells the node's CPUs; the runner has 8 and 32 GB, and a kernel takes up to 10 GB
-            python3 -m aklr build --arch "$arch" --workers 4 --kernels "${plugins[@]}"
+            # aiter asks the GPU for its arch, but for these two
+            GPU_ARCHS=$arch AITER_AOT_REPLAY=1 \
+              python3 -m aklr build --arch "$arch" --workers 4 --kernels "${plugins[@]}"
             cat "aklr/data/aot/$arch/manifest.json"
             echo '::endgroup::'
           done
