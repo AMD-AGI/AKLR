@@ -45,6 +45,8 @@ repos:
         entry: python3 scripts/lint/check_suppression_reasons.py
         language: system
         types: [python]
+        # not checked by ruff either: harness/kernelforge/README.md
+        exclude: ^harness/kernelforge/
       - id: license-header
         name: every Python file starts with the license header
         entry: python3 scripts/lint/check_license_header.py
