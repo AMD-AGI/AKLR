@@ -22,6 +22,7 @@ class DType(str, Enum):
     FLOAT16 = "float16"
     BFLOAT16 = "bfloat16"
     FLOAT8_E4M3FN = "float8_e4m3fn"
+    FLOAT8_E4M3FNUZ = "float8_e4m3fnuz"  # gfx942 (MI300X): no negative zero, one NaN code
     FLOAT8_E5M2 = "float8_e5m2"
     FLOAT4_E2M1 = "float4_e2m1"
     FLOAT8_E8M0 = "float8_e8m0"
@@ -66,6 +67,7 @@ DTYPE_TRAITS: Mapping[str, DTypeTraits] = {
     "float16": _float_traits(11, 65504.0, 16, "float16"),
     "bfloat16": _float_traits(8, 3.3895313892515355e38, 16, "bfloat16"),
     "float8_e4m3fn": _float_traits(4, 448.0, 8, "float8_e4m3fn"),
+    "float8_e4m3fnuz": _float_traits(4, 240.0, 8, "float8_e4m3fnuz"),
     "float8_e5m2": _float_traits(3, 57344.0, 8, "float8_e5m2"),
     "float4_e2m1": _float_traits(2, 6.0, 4, "float4_e2m1fn_x2", "uint8", decoding=_E2M1_DECODING),
     "float8_e8m0": _float_traits(1, 2.0**127, 8, "float8_e8m0fnu", "uint8", decoding=_E8M0_DECODING),

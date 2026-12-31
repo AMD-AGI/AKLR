@@ -77,9 +77,9 @@ def _norm_schema(
     return case.contract.narrow(case.point, workloads=[workload], kernel=_kernel(source))
 
 
-def _group_schema(ep_size: int) -> OpContract:
-    """A mega_moe schema of one workload, on an expert-parallel group of ep_size ranks."""
-    case = OpCase.of("mega_moe@1.0")
+def _group_schema(ep_size: int, contract_id: str = "mega_moe@1.0") -> OpContract:
+    """A schema of the mega_moe op type, of one workload, on an expert-parallel group of ep_size ranks."""
+    case = OpCase.of(contract_id)
     point = case.point.model_copy(update={"attrs": case.point.attrs | {"ep_size": ep_size}})
     return case.contract.narrow(point, workloads=[case.contract.workload_for(point, {})], kernel=_kernel())
 
@@ -744,9 +744,10 @@ class TestVerdict:
         assert any("protocol 0123456789abcdef" in line for line in rendered)
 
 
+@pytest.mark.parametrize("contract_id", ["mega_moe@1.0", "mega_moe_a8w8_blockwise@1.0"])
 @pytest.mark.parametrize("ep_size", [1, 2])
-def test_a_mega_moe_task_runs_on_ep_size_ranks_in_fresh_processes(ep_size: int) -> None:
-    schema = _group_schema(ep_size)
+def test_a_mega_moe_task_runs_on_ep_size_ranks_in_fresh_processes(ep_size: int, contract_id: str) -> None:
+    schema = _group_schema(ep_size, contract_id)
     bench = OpBench.for_op(schema.op_type)
     assert (bench.ranks(schema), bench.isolate(schema)) == (ep_size, True)
 
