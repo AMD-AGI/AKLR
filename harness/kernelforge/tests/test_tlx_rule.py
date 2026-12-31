@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The TLX rule of a tlx campaign, read statically with AKLR's audit reachability: the entry must launch a kernel that
+"""The TLX rule of a tlx campaign, read statically: the entry must launch a kernel that
 calls a TLX op, helper modules included, and call no library compute."""
 
 from __future__ import annotations
 
-import json
-import sys
 from pathlib import Path
 
 import pytest
 
-pytest.importorskip("aklr.core.validation.validators.audit._validator")
+from kernelforge.utils.tlx_rule import TlxRule
 
-from kernelforge.utils.loop import CampaignError  # noqa: E402
-from kernelforge.utils.tlx_rule import TlxRule  # noqa: E402
-
-SEED = Path(__file__).resolve().parents[2] / "skills" / "triton-tlx" / "seeds" / "gemm_bf16_warp_pipeline.py"
+SEED = Path(__file__).resolve().parent / "data" / "gemm_bf16_warp_pipeline.py"
 HEAD = '"""A GEMM."""\n\nimport functools\n\nimport torch\nimport triton\nimport triton.language as tl\n'
 TLX_IMPORT = "import triton.language.extra.tlx as tlx\n"
 TLX_KERNEL = (
@@ -28,14 +23,11 @@ PLAIN_KERNEL = "\n\n@triton.jit\ndef _gemm(a, M, BLOCK: tl.constexpr):\n    tl.s
 ENTRY = "\n\ndef run(*, a, b, out):\n    _gemm[(1,)](out, a.shape[0], BLOCK=64)\n"
 
 
-def _task(tmp_path: Path, files: dict[str, str], kernel: dict | None = None) -> Path:
-    """The workspace, and beside it the schema with ``"kernel": kernel`` (default: the entry ``kernel.py::run``)."""
+def _task(tmp_path: Path, files: dict[str, str]) -> Path:
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     for name, text in files.items():
         (workspace / name).write_text(text)
-    kernel = {"entry_point": "kernel.py::run"} if kernel is None else kernel
-    (tmp_path / "schema.json").write_text(json.dumps({"kernel": kernel}))
     return workspace
 
 
@@ -169,43 +161,18 @@ def test_pytorch_glue_keeps_the_rule(tmp_path: Path):
 DEBUG_HELPER = "\n\ndef reference(a, b):\n    return a @ b.t()\n"
 
 
-@pytest.mark.parametrize("kernel", [{"language": "triton"}, None])
-def test_without_an_entry_point_the_entry_is_run(tmp_path: Path, kernel: dict | None):
-    """A schema without kernel.entry_point, or no schema: the entry is run, which forge_task's driver calls, and a
-    public helper that the entry does not call is not checked."""
-    workspace = _task(tmp_path, {"kernel.py": HEAD + TLX_IMPORT + TLX_KERNEL + ENTRY + DEBUG_HELPER}, kernel=kernel)
-    if kernel is None:
-        (tmp_path / "schema.json").unlink()
+def test_a_helper_that_the_entry_does_not_call_is_not_checked(tmp_path: Path):
+    workspace = _task(tmp_path, {"kernel.py": HEAD + TLX_IMPORT + TLX_KERNEL + ENTRY + DEBUG_HELPER})
     rule = TlxRule(workspace / "kernel.py")
-    assert rule.entry == "kernel.py::run" and "forge_task's driver calls run" in rule.origin
-    assert rule.violation() == ""
+    assert rule.entry == "kernel.py::run" and rule.violation() == ""
 
 
-def test_the_entry_is_the_one_the_schema_names(tmp_path: Path):
-    entry = ENTRY.replace("def run", "def launch") + "\n\ndef run(*, a, b, out):\n    out.copy_(a @ b.t())\n"
-    workspace = _task(tmp_path, {"kernel.py": HEAD + TLX_IMPORT + TLX_KERNEL + entry}, {"entry_point": "kernel.py::launch"})
-    rule = TlxRule(workspace / "kernel.py")
-    assert rule.entry == "kernel.py::launch" and rule.violation() == ""
-
-
-def test_a_relative_kernel_file_reads_the_schema_beside_its_workspace(tmp_path: Path, monkeypatch):
-    workspace = _task(tmp_path, {"kernel.py": HEAD + TLX_IMPORT + TLX_KERNEL + ENTRY}, {"entry_point": "kernel.py::go"})
+def test_a_relative_kernel_file_is_read_from_the_working_directory(tmp_path: Path, monkeypatch):
+    workspace = _task(tmp_path, {"kernel.py": HEAD + TLX_IMPORT + PLAIN_KERNEL + ENTRY})
     monkeypatch.chdir(workspace)
-    assert TlxRule(Path("kernel.py")).entry == "kernel.py::go"
-
-
-def test_a_schema_whose_kernel_is_null_stops_the_rule_with_the_reason(tmp_path: Path):
-    workspace = _task(tmp_path, {"kernel.py": HEAD + TLX_IMPORT + TLX_KERNEL + ENTRY})
-    (tmp_path / "schema.json").write_text(json.dumps({"kernel": None}))
-    with pytest.raises(CampaignError, match=r'schema.json: "kernel" is null'):
-        TlxRule(workspace / "kernel.py")
-
-
-def test_without_aklrs_audit_the_rule_stops_with_the_reason(tmp_path: Path, monkeypatch):
-    workspace = _task(tmp_path, {"kernel.py": HEAD + TLX_IMPORT + TLX_KERNEL + ENTRY})
-    monkeypatch.setitem(sys.modules, "aklr.core.validation.validators.audit._validator", None)
-    with pytest.raises(CampaignError, match="AKLR's source audit"):
-        TlxRule(workspace / "kernel.py")
+    rule = TlxRule(Path("kernel.py"))
+    monkeypatch.chdir(tmp_path)
+    assert "launches no kernel that calls a TLX op" in rule.violation()
 
 
 def test_the_warp_pipelined_seed_keeps_the_rule(tmp_path: Path):

@@ -58,11 +58,10 @@ class AklrIterationLoop(IterationLoop):
         self.round_ends: list[float] = []
         self._round_start: float | None = None
         self.stop_reason = ""
-        # Read once, so a tlx task that the rule cannot check stops before the agent's first round.
         self.tlx_rule = TlxRule(Path(self.ic.kernel_file)) if self.ic.backend == "tlx" else None
         if self.tlx_rule:
             print(
-                f"[tlx-rule] active for {self.tlx_rule.entry} ({self.tlx_rule.origin}): a round is kept only when "
+                f"[tlx-rule] active for {self.tlx_rule.entry}: a round is kept only when "
                 "the entry launches a kernel that calls a TLX op and calls no library compute"
             )
 

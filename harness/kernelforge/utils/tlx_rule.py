@@ -4,8 +4,7 @@
 """The rule a ``--kernel-backend tlx`` campaign keeps a round by: the kernel's entry must launch a TLX kernel and call
 no library compute.
 
-The check is static and reuses AKLR's audit reachability (``KernelSources``), so it follows the entry into the
-kernel's helper modules. A TLX kernel is a ``@triton.jit`` kernel that the entry launches (``kernel[grid](...)``) and
+The check is static (``KernelSources``) and follows the entry into the kernel's helper modules. A TLX kernel is a ``@triton.jit`` kernel that the entry launches (``kernel[grid](...)``) and
 that calls an op of ``TLX_OPS``, itself or through the ``@triton.jit`` functions it calls. Library compute is a GEMM,
 convolution or attention call of torch, or any aiter call, on the host path from the entry; PyTorch glue (allocation,
 views, copies, casts) passes. The check proves that the entry can launch a TLX kernel, not that every workload does.
@@ -14,12 +13,9 @@ views, copies, casts) passes. The check proves that the entry can launch a TLX k
 from __future__ import annotations
 
 import ast
-import json
-import sys
 from pathlib import Path
-from types import SimpleNamespace
 
-from kernelforge.utils.loop import CampaignError
+from kernelforge.utils.kernel_sources import KernelSources
 
 TLX_MODULE = "triton.language.extra.tlx"
 # The uTLX ops that do what plain Triton cannot write: LDS slots, async copies into them and their waits, and warp-
@@ -40,8 +36,8 @@ TLX_OPS = frozenset(
     }
 )
 _TLX_CALLS = frozenset(f"{TLX_MODULE}.{op}" for op in TLX_OPS)
-# The entry forge_task's driver calls when the schema names none.
-DEFAULT_ENTRY = "run"
+# The function of the kernel's file that the task's driver calls.
+ENTRY = "run"
 _JIT = "triton.jit"
 # GEMM and GEMV spellings that torch has as a function and as a tensor method; those that add to an input also have
 # an in-place method.
@@ -65,7 +61,7 @@ _GEMM_METHODS = frozenset(
 
 
 def _kernel_sources(workspace: Path, kernel: str) -> dict[str, str]:
-    """``kernel`` and every module it imports relatively, transitively, as the AKLR driver publishes them."""
+    """``kernel`` and every module it imports relatively, transitively."""
     sources: dict[str, str] = {}
     pending = [kernel]
     while pending:
@@ -85,41 +81,6 @@ def _kernel_sources(workspace: Path, kernel: str) -> dict[str, str]:
                     for module in ([node.module] if node.module else [a.name for a in node.names])
                 ]
     return sources
-
-
-def _entry_symbol(schema: Path) -> tuple[str, str]:
-    """The entry symbol of the AKLR schema that forge_task writes beside the workspace, and where it comes from."""
-    if not schema.is_file():
-        return DEFAULT_ENTRY, f"no {schema}: forge_task's driver calls {DEFAULT_ENTRY}"
-    try:
-        kernel = json.loads(schema.read_text(encoding="utf-8")).get("kernel", {})
-    except ValueError as error:
-        raise CampaignError(f"the TLX rule cannot read {schema}: {error}") from error
-    if not isinstance(kernel, dict):
-        raise CampaignError(
-            f'{schema}: "kernel" is {json.dumps(kernel)}; the TLX rule reads the entry from its "entry_point"'
-        )
-    symbol = str(kernel.get("entry_point", "")).partition("::")[2]
-    if not symbol:
-        return (
-            DEFAULT_ENTRY,
-            f"{schema} names no kernel.entry_point: forge_task's driver calls {DEFAULT_ENTRY}",
-        )
-    return symbol, f"kernel.entry_point of {schema}"
-
-
-def _kernel_sources_class():
-    try:
-        from aklr.core.validation.validators.audit._validator import KernelSources
-    except ImportError:
-        sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-        try:
-            from aklr.core.validation.validators.audit._validator import KernelSources
-        except ImportError as error:
-            raise CampaignError(
-                f"the TLX rule needs AKLR's source audit, which does not import: {error}"
-            ) from error
-    return KernelSources
 
 
 def _is_jit(graph, path: str, fn: ast.AST) -> bool:
@@ -230,31 +191,23 @@ def _calls_tlx_op(graph, kernels: list[tuple[str, ast.AST]]) -> bool:
 
 
 class TlxRule:
-    """The TLX rule of one task. It resolves the kernel file, reads the entry from the schema and imports AKLR's
-    audit once, so a task the rule cannot check stops before its first round."""
+    """The TLX rule of one task."""
 
     def __init__(self, kernel_file: Path):
         kernel_file = Path(kernel_file).resolve()
         self.workspace, self.kernel = kernel_file.parent, kernel_file.name
-        self.symbol, self.origin = _entry_symbol(self.workspace.parent / "schema.json")
-        self.entry = f"{self.kernel}::{self.symbol}"
-        self._kernel_sources_class = _kernel_sources_class()
+        self.entry = f"{self.kernel}::{ENTRY}"
 
     def violation(self) -> str:
         """Why the candidate breaks the TLX rule, as the agent reads it; "" when it keeps the rule. A kernel source
-        that does not parse passes here: AKLR's validation reports it."""
+        that does not parse passes here: the driver reports it."""
         sources = _kernel_sources(self.workspace, self.kernel)
-        spec = SimpleNamespace(
-            sources=[SimpleNamespace(path=name, content=text) for name, text in sorted(sources.items())],
-            entry_file=self.kernel,
-            entry_symbol=self.symbol,
-        )
-        graph = self._kernel_sources_class(spec, (), (), ())
+        graph = KernelSources(sources, self.kernel, ENTRY)
         if graph.parse_errors:
             return ""
         library = [
             f"{call} at {path}:{node.lineno}"
-            for path, fn in _host_functions(graph, [(path, fn) for path, fn, _ in graph.reach()])
+            for path, fn in _host_functions(graph, graph.reach())
             for node in graph.parsed_sources[path].walk(fn)
             if (call := _library_call(graph.parsed_sources[path], node)) is not None
         ]

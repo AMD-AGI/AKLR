@@ -3,7 +3,7 @@
 
 """forge-finalize: deliver a finished campaign as one reviewed commit.
 
-An agent reviews the kept change as a whole; the kernel it leaves is checked by AKLR and timed in pairs beside the
+An agent reviews the kept change as a whole; the kernel it leaves is checked by the driver and timed in pairs beside the
 campaign's best, and a review that breaks or slows the kernel is discarded. The rounds are then squashed into one
 commit on the campaign's base; the per-round history stays on ``forge-history``.
 """
@@ -158,7 +158,7 @@ git command that changes the index or history, and run no command that deletes a
    Code that a round within noise or hurting added, and that no paying round needs, is removed. A paying change \
 stays whatever its size; one with many lines for its gain may be simplified only where its speed is kept.
 3. Bring what remains to the delivery rules.
-4. Keep what the kernel computes: run `python {driver}` to check it with AKLR after your edits. When you are done the \
+4. Keep what the kernel computes: run `python {driver}` to check it after your edits. When you are done the \
 kernel is checked again and timed beside HEAD; your edits are discarded if it is wrong or slower.
 
 {DELIVERY_RULES}{guides}
@@ -299,7 +299,7 @@ class _Delivery:
         verdict = re.search(r"^allclose: (True|False)$", completed.stdout, re.MULTILINE)
         passed = completed.returncode == 0 and verdict is not None and verdict.group(1) == "True"
         findings = [line for line in completed.stdout.splitlines() if line.startswith("aklr_findings:")]
-        summary = "AKLR passes every workload" if passed else "\n".join(findings) or completed.stderr[-1000:]
+        summary = "the driver passes every workload" if passed else "\n".join(findings) or completed.stderr[-1000:]
         return passed, summary
 
     def _time(self) -> dict:

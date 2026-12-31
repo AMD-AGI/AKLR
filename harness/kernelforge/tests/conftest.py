@@ -78,7 +78,7 @@ def git():
 
 @pytest.fixture
 def workspace(tmp_path: Path) -> Path:
-    """A forge_task workspace: kernel.py, driver.py and program.md in one commit, forge_experiments/ ignored."""
+    """A task workspace: kernel.py, driver.py and program.md in one commit, forge_experiments/ ignored."""
     root = tmp_path / "workspace"
     root.mkdir()
     (root / "kernel.py").write_text(KERNEL)

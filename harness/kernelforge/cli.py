@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""``python -m kernelforge.cli``: the commands forge_task runs a campaign with.
+"""``python -m kernelforge.cli``: the commands that run a campaign.
 
 ``forge-loop`` runs a campaign, ``forge-say`` talks to it while it runs; ``forge-ablate``, ``forge-finalize`` and
 ``forge-distill`` work on a finished one. The heavy modules are imported inside each command, so ``--help`` is quick.
@@ -163,7 +163,7 @@ def _one_lane(_context, _parameter, value):
 @click.option("--kb-warmstart/--no-kb-warmstart", default=False, callback=_only_off("kb-warmstart"))
 @click.option("--pr-kb/--no-pr-kb", default=False, callback=_only_off("pr-kb"))
 def forge_loop(**options) -> None:
-    """Run ONE campaign on --kernel: each round the agent proposes a change, AKLR checks it, it is timed and kept or
+    """Run ONE campaign on --kernel: each round the agent proposes a change, the driver checks it, it is timed and kept or
     reverted. Prints the campaign's result as JSON when it stops."""
     from kernelforge.utils.campaign import CampaignLockError
     from kernelforge.utils.gpu import GpuChoice, parse_cards
@@ -504,7 +504,7 @@ def forge_distill(
 
 @click.group()
 def cli() -> None:
-    """KernelForge (kernel_agents engine) on AKLR forge_task workspaces."""
+    """KernelForge (kernel_agents engine): optimize the kernel of one task workspace."""
 
 
 for command in (forge_loop, forge_say, forge_ablate, forge_finalize, forge_distill):

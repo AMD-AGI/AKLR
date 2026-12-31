@@ -8,12 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import importlib.util
 import json
 import os
 import re
-import subprocess
-import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,18 +27,12 @@ from kernelforge.utils.iteration import window_gain  # noqa: E402
 FASTER = 'TIMES = {"m=8": 0.5, "m=16": 1.0}\nCORRECT = True\n'
 WRONG = 'TIMES = {"m=8": 0.1, "m=16": 0.1}\nCORRECT = False\n'
 SLOWER = 'TIMES = {"m=8": 0.6, "m=16": 1.2}\nCORRECT = True\n'
-SHEPHERD_RESULT = (
-    Path(__file__).resolve().parents[2] / "automations" / "shepherd" / "scripts" / "campaign" / "pod" / "result.py"
-)
 
 
-def _shepherd_ending(workspace: Path) -> str | None:
-    """Why the loop ended, as the shepherd reads it from the run state the loop left."""
-    spec = importlib.util.spec_from_file_location("shepherd_result", SHEPHERD_RESULT)
-    result = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(result)
+def _ending(workspace: Path) -> tuple[str, str | None]:
+    """The session's status and why the loop ended, from the run state that the loop left."""
     state = json.loads((workspace / "forge_experiments" / "run_state.json").read_text())
-    return result.find_loop_ending(state)
+    return state["session_status"], state.get("termination_reason")
 
 
 def _scripted_agent(edits: list[str | None], seen: list[str], usage=None):
@@ -126,7 +117,7 @@ def test_a_campaign_keeps_the_faster_kernel_and_reverts_the_rest(workspace: Path
     result = _result(ran.output)
     assert result["rounds"] == 4 and result["kept"] == 1
     assert result["termination_reason"] == "max_rounds"
-    assert _shepherd_ending(workspace) == "round_cap_reached"
+    assert _ending(workspace) == ("paused", "round_cap_reached")
     assert result["best"]["mean_case_speedup"] == pytest.approx(2.0)
     assert result["llm_usage"]["calls"] == 4
     assert result["llm_usage"]["input_tokens"] == 400 and result["llm_usage"]["output_tokens"] == 40
@@ -155,7 +146,7 @@ def test_a_small_edit_is_timed_after_small_edits_that_did_not_win(workspace: Pat
     assert _result(ran.output)["kept"] == 2
 
 
-def test_rounds_land_where_aklr_tools_read_them(workspace: Path, scripted):
+def test_rounds_land_in_the_campaign_files(workspace: Path, scripted):
     edits, _ = scripted
     edits += [FASTER, WRONG]
     assert _start(workspace, "--max-rounds", "2").exit_code == 0
@@ -174,12 +165,6 @@ def test_rounds_land_where_aklr_tools_read_them(workspace: Path, scripted):
     assert dashboard["status"]["session"] == "paused" and dashboard["spend"]["calls"] == 2
     assert [(entry["case"], entry["speedup"]) for entry in dashboard["cases"]] == [("m=16", 2.0), ("m=8", 2.0)]
     assert "Status: paused (max_rounds)." in (root / "dashboard.html").read_text()
-    script = SHEPHERD_RESULT.parents[1] / "runtime" / "campaign_io.py"
-    candidate = workspace.parent / "candidate"
-    command = [sys.executable, script, "candidate", workspace.parent, candidate]
-    assert subprocess.check_output([*command, ""], text=True) == ""
-    assert candidate.read_text() == dashboard["best"]["commit"]
-    assert subprocess.check_output([*command, candidate.read_text()], text=True) == "unchanged\n"
 
 
 def test_a_resume_numbers_rounds_on_and_refuses_the_task_options(workspace: Path, scripted):
@@ -431,7 +416,7 @@ def test_a_stop_file_ends_the_campaign_before_a_round(workspace: Path, scripted)
     assert ran.exit_code == 0, ran.output
     assert _result(ran.output)["termination_reason"] == "stopped"
     assert _result(ran.output)["rounds"] == 0
-    assert _shepherd_ending(workspace) == "force_stop"
+    assert _ending(workspace) == ("paused", "force_stop")
 
 
 def test_rounds_that_time_nothing_do_not_end_a_campaign(workspace: Path, scripted):
@@ -448,7 +433,7 @@ def test_a_loop_whose_timed_rounds_stop_gaining_ends_as_a_plateau(workspace: Pat
     ran = _start(workspace, "--max-rounds", "5", "--early-stop-window-hours", "0.000001")
     assert ran.exit_code == 0, ran.output
     assert _result(ran.output)["termination_reason"] == "plateaued" and _result(ran.output)["rounds"] == 2
-    assert _shepherd_ending(workspace) == "directions_exhausted"
+    assert _ending(workspace) == ("completed", "directions_exhausted")
     # Without a starting score, a window whose first round was kept has nothing to measure its gain from.
     assert window_gain([{"time": 7200.0, "kept": True, "mean_case_speedup": 1.5}], [0.0], None, 1.0) is None
 
@@ -469,7 +454,7 @@ def test_the_run_state_reads_as_crashed_while_the_loop_runs(workspace: Path, scr
     monkeypatch.setattr("kernelforge.utils.iteration.AklrIterationLoop.run", crash)
     with contextlib.suppress(RuntimeError):
         assert _start(workspace).exit_code != 0
-    assert _shepherd_ending(workspace) == "crashed"
+    assert _ending(workspace)[0] not in ("paused", "completed")
 
 
 def test_what_an_agent_does_beyond_the_kernel_is_undone_before_the_round_is_judged(
@@ -564,8 +549,7 @@ TRITON_FASTER = '"""Triton."""\nimport triton\n\n\n@triton.jit\ndef _k(x):\n    
 
 @pytest.fixture
 def tlx_task(workspace: Path, monkeypatch):
-    """The task's AKLR schema beside the workspace, and a stand-in triton package the stand-in driver imports."""
-    (workspace.parent / "schema.json").write_text(json.dumps({"kernel": {"entry_point": "kernel.py::run"}}))
+    """A stand-in triton package that the stand-in driver imports."""
     fake = workspace.parent / "fake_triton"
     for name, text in FAKE_TRITON.items():
         (fake / name).parent.mkdir(parents=True, exist_ok=True)
@@ -579,7 +563,7 @@ def test_a_tlx_campaign_keeps_only_a_kernel_whose_entry_reaches_tlx(tlx_task: Pa
     edits += [TRITON_FASTER, TLX_FASTER]
     ran = _start(tlx_task, "--kernel-backend", "tlx", "--max-rounds", "2")
     assert ran.exit_code == 0, ran.output
-    assert "[tlx-rule] active for kernel.py::run (kernel.entry_point of " in ran.output
+    assert "[tlx-rule] active for kernel.py::run: " in ran.output
     rounds = [json.loads(line) for line in (tlx_task / "forge_experiments/kernelforge/rounds.jsonl").read_text().split("\n") if line]
     assert [entry["kept"] for entry in rounds] == [False, True]
     assert "TLX rule: kernel.py::run launches no kernel that calls a TLX op (the kernels it launches: _k)" in (
@@ -620,31 +604,6 @@ def test_the_tlx_rule_skips_a_measurement_without_a_candidate(tlx_task: Path, mo
     assert asyncio.run(loop.run_one_iteration(0)) == "measured"
     loop._candidate_changed_files = {"kernel.py"}
     assert asyncio.run(loop.run_one_iteration(1)).validation_passed is False
-
-
-def test_a_tlx_campaign_whose_schema_has_no_kernel_stops_before_the_first_round(tlx_task: Path, scripted):
-    edits, _ = scripted
-    edits += [TLX_FASTER]
-    (tlx_task.parent / "schema.json").write_text(json.dumps({"kernel": None}))
-    ran = _start(tlx_task, "--kernel-backend", "tlx", "--max-rounds", "1")
-    assert ran.exit_code == 1
-    assert 'schema.json: "kernel" is null' in ran.output
-    assert edits == [TLX_FASTER]
-
-
-def test_the_tlx_rule_resolves_a_relative_kernel_file(tlx_task: Path, monkeypatch, capsys):
-    """The schema is beside the workspace, not beside the working directory."""
-    from kernel_agents.loop.runner import IterationLoop
-
-    from kernelforge.utils.iteration import AklrIterationLoop
-
-    (tlx_task.parent / "schema.json").write_text(json.dumps({"kernel": {"entry_point": "kernel.py::go"}}))
-    monkeypatch.setattr(IterationLoop, "__init__", lambda self, ic, *_, **__: setattr(self, "ic", ic))
-    monkeypatch.chdir(tlx_task)
-    ic = SimpleNamespace(kernel_file="kernel.py", backend="tlx")
-    loop = AklrIterationLoop(ic, campaign=None, offset=0, settings=SimpleNamespace(max_hours=1.0), agent=None)
-    assert loop.tlx_rule.entry == "kernel.py::go"
-    assert "[tlx-rule] active for kernel.py::go" in capsys.readouterr().out
 
 
 def test_a_round_restores_the_noise_floor_the_agent_rewrote(workspace: Path, monkeypatch):

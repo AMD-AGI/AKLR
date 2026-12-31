@@ -1,6 +1,6 @@
 # AKLR 的 harness
 
-harness 是给 agent 用的部分：`skills/` 是做一类任务的流程，`knowledge/` 是写快 kernel 的知识。它不被 `aklr/` 的代码引用，改动它不影响框架和评测。
+harness 是给 agent 用的部分：`skills/` 是做一类任务的流程，`knowledge/` 是写快 kernel 的知识，`kernelforge/` 是让 agent 反复优化一个 kernel 的工具。它不被 `aklr/` 的代码引用，改动它不影响框架和评测。
 
 ## 1 在仓库里使用
 
@@ -32,6 +32,10 @@ harness 是给 agent 用的部分：`skills/` 是做一类任务的流程，`kno
 
 这本书的 Python 按它自己的 CONTRIBUTING.md 写，不按本仓库的代码规范，所以 `pyproject.toml` 让 ruff 的 lint 不检查它；ruff 的格式化和其他 pre-commit 检查照常运行。提交前由 pre-commit 运行书自己的检查：`maintenance/book_lint.py` 检查整本书，`maintenance/book_index.py --check` 检查生成的索引。
 
-## 4 测试
+## 4 kernelforge
 
-`tests/kernel_optimization_book/` 测 book 的维护脚本，只需要 CPU，要装 pytest 和 PyYAML。从仓库的根目录运行 `python3 -m pytest harness/tests`，改了书的维护脚本时提交前运行。它和 book 一样不经过 ruff 的 lint。
+`kernelforge/` 是独立的工具，要单独安装。怎么安装、准备任务和运行，见它的 [README](kernelforge/README.md)。
+
+## 5 测试
+
+`tests/kernel_optimization_book/` 测 book 的维护脚本，只需要 CPU，要装 pytest 和 PyYAML。从仓库的根目录运行 `python3 -m pytest harness/tests`，改了书的维护脚本时提交前运行。它和 book 一样不经过 ruff 的 lint。KernelForge 的测试在它自己的目录里。

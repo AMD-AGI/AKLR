@@ -150,9 +150,9 @@ def _die_with_parent() -> None:
 
 
 def run_driver(driver: Path, args: list[str], *, timeout: float | None, cwd: Path | None = None) -> Completed:
-    """``python <driver> <args>``; past ``timeout`` seconds the driver gets SIGUSR1, which makes the AKLR driver
-    print every thread's stack, then its process group SIGTERM and SIGKILL: nothing it started, such as AKLR's
-    validate, keeps the GPU once it is given up on."""
+    """``python <driver> <args>``; past ``timeout`` seconds the driver gets SIGUSR1, on which a driver may
+    print every thread's stack, then its process group SIGTERM and SIGKILL: nothing it started
+    keeps the GPU once it is given up on."""
     process = subprocess.Popen(
         [sys.executable, str(driver), *args],
         cwd=str(cwd or driver.parent),

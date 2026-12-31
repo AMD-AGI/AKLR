@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The driver the kernel_agents loop calls, in front of the AKLR task's ``driver.py``.
+"""The driver the kernel_agents loop calls, in front of the task's ``driver.py``.
 
 The loop calls ``python driver_adapter.py --shape S [--mode M]`` for correctness and adds ``--bench-mode`` for a
-benchmark, and reads ``allclose:`` and ``median_ms:``. Correctness runs go to the AKLR driver as they are. A benchmark
-scores the kernel as AKLR does, the mean over the workloads of the anchor's time over the kernel's, and reports it as
+benchmark, and reads ``allclose:`` and ``median_ms:``. Correctness runs go to the driver as they are. A benchmark
+scores the kernel by the mean over the workloads of the anchor's time over the kernel's, and reports it as
 ``median_ms = sum(anchor) / score``. With ``AKLR_FORGE_PAIRS`` set, the candidate is timed in pairs beside the kernel
 kept so far and judged by them (``timing.paired_keep``, against the noise ``noise_floor.json`` holds): a candidate
 kept reports the kept kernel's ``median_ms`` over the pairs' mean score, any other no less than that ``median_ms``;
 when the loop has no time for the kept kernel (the start's benchmark failed), a candidate not kept reports none.
 
-Environment, set by ``kernelforge.utils.loop``: ``AKLR_FORGE_DRIVER`` (the AKLR driver), ``AKLR_FORGE_STATE`` (the folder of
+Environment, set by ``kernelforge.utils.loop``: ``AKLR_FORGE_DRIVER`` (the task's driver), ``AKLR_FORGE_STATE`` (the folder of
 ``anchor.json``, ``bench.jsonl`` and the incumbent's checkouts), ``AKLR_FORGE_PAIRS``, ``AKLR_FORGE_TIMEOUT`` (seconds
 of one driver run), ``AKLR_FORGE_INCUMBENT`` and ``AKLR_FORGE_INCUMBENT_MS`` (the kept commit and its ``median_ms``),
 and ``AKLR_FORGE_PROFILE_RUN`` (a profiler is attached: run the kernel once, untimed).

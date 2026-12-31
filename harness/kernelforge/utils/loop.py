@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""forge-loop on the kernel_agents engine: its ``IterationLoop`` and flat agent, run on an AKLR task.
+"""forge-loop on the kernel_agents engine: its ``IterationLoop`` and flat agent, run on one task.
 
-The engine proposes, checks, times and keeps or reverts one candidate a round. This module gives it the AKLR driver
+The engine proposes, checks, times and keeps or reverts one candidate a round. This module gives it the task's driver
 through ``driver_adapter.py``, stops it on ``.stop``, ``--max-hours``, ``--max-rounds`` and ``--early-stop``, hands
-each round the operator's messages, the skills and the lesson to write, and records each round where AKLR's tools
-read it.
+each round the operator's messages, the skills and the lesson to write, and records each round in
+``forge_experiments/``.
 """
 
 from __future__ import annotations
@@ -137,9 +137,9 @@ its base, and a sibling skill it links as `../<name>/SKILL.md` is in the same pa
     )
     return f"""
 
-## How this campaign judges a round (AKLR)
+## How this campaign judges a round
 - You may edit only the kernel's files: {files}. Never edit driver.py, program.md or .gitignore.
-- `python driver.py` checks the kernel with AKLR on every workload and prints `allclose: True` only when all pass;
+- `python driver.py` checks the kernel on every workload and prints `allclose: True` only when all pass;
   one wrong workload rejects the candidate. `python driver.py --bench-mode` times it and prints `case_ms:` lines.
 - The score is the mean over the workloads of the anchor's time over the kernel's. {judged}{dialect}
 {knowledge}
