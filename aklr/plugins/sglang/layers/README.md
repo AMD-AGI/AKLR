@@ -84,8 +84,10 @@ python3 -m aklr evaluate \
    - 通向算子目录的中间目录里只有一个 `__init__.py`，例如 `layers/attention/`。`layers/` 下没有别的目录：不能有不对应 SGLang 源文件的目录，也不能有里面没有算子的目录。
    - 算子目录里面能有什么，每个模块都一样，见 [../../../core/README.md](../../../core/README.md) 第 1 节。
    - `target` 直接写成字符串，不写成变量或拼接出来的字符串。
+7. `layer.py` 里只能用 `dispatcher` 或 `select` 选 kernel，不能 import kernel 直接调用，SGLang 的也不行（`sglang.kernels`）。
+8. `layer.py` 里不能替换 SGLang 的函数或方法，例如 `Runner.load = ...`。只能用 `@sgl_layer` 接管。
 
-第 6 条是这个模块自己的目录规则，由 lint 检查，见 [../../README.md](../../README.md) 第 2 节。lint 不需要安装 SGLang。
+第 6、7、8 条由 lint 检查，不需要安装 SGLang。第 6 条是这个模块自己的目录规则，见 [../../README.md](../../README.md) 第 2 节。
 
 plugin 加载时检查第 1 到 5 条。任何一条不满足，plugin 就报错，`layers/` 下的子类一个都不登记。
 

@@ -53,6 +53,7 @@ def check(files: dict[Path, str]) -> list[str]:
         *check_reference_independence(files),
         *check_lazy_engine_imports(files),
         *check_unit_boundaries(files),
+        *check_layers(files),
         *check_monokernels(files),
     ]
 
@@ -1030,6 +1031,40 @@ def _check_unit_imports(path: Path, tree: ast.Module, own: Path | None, units: s
         f"{path}:{line}: {name} is code of {unit}/, and {rule}: see {layout.RULES}, section 5"
         for (line, unit), name in sorted(names.items(), key=lambda item: (item[0][0], str(item[0][1])))
     ]
+
+
+# ---- sglang's layers: what may the file of the subclasses do? ----
+
+_LAYERS = PLUGINS / "sglang/layers"
+# what runs a kernel that evaluation did not qualify for the call, or a part of a method
+_AROUND_DISPATCHER = (
+    "aiter", "vllm", "triton", "flydsl", "ctypes", "aklr.core.kernel", "sglang.kernels",
+)  # fmt: skip
+
+
+def check_layers(files: dict[Path, str]) -> list[str]:
+    """A layer.py takes kernels from dispatcher or select alone, and replaces no method of sglang's: it
+    takes a class over with sgl_layer.
+    """
+    return [
+        f"{path}:{line}: {what}: see {_LAYERS}/README.md, section 3"
+        for path, tree in _parse(files).items()
+        if path.is_relative_to(_LAYERS) and path.name == "layer.py"
+        for line, what in (*_ways_around_dispatcher(path, tree), *_replaced_methods(path, tree))
+    ]
+
+
+def _ways_around_dispatcher(path: Path, tree: ast.Module) -> Iterator[tuple[int, str]]:
+    """Wrong:  from sglang.kernels.ops.mamba.causal_conv1d_triton import causal_conv1d_fn
+    Right:  from aklr.core.runtime import select, and super()._convolve_prefill(...) where it picks none
+    """
+    for found in _imports(path, tree, ast.walk(tree)):
+        if _is_in_module(found.name, _AROUND_DISPATCHER):
+            yield (
+                found.line,
+                f"a layer.py does not import {found.name}: its kernels come from dispatcher or select, and"
+                " sglang's run in sglang's own method",
+            )
 
 
 # ---- mono kernels: what may a model's own files do? ----
