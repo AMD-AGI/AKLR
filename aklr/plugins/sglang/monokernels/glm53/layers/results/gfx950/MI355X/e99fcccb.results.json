@@ -5,7 +5,11 @@
   "seed": 0,
   "repeats": 3,
   "hashes": {
-    "kernel": "9111221cfb58240e59bc3fbc5217cc85945a65bea4a80026e729f50d481c8587",
+    "kernel": "ff7c2806233107ab1f2eef275169d0167d5e80cb9c644d69d9d90d3e34395953",
+    "operator": "e9c3293d598fd3cef8aab143bd7572c4c0a412b57913e4809e5467cfc4c85b8a",
+    "reference": "9160f646c84b31ae324999deebdcc0a4f75ccbededebd0c821e9374d3c4a824a",
+    "baseline": "c883b441407cea8dac4c8f587d06e80ee5d3d9312825d5a208c91a6d7363ad79",
+    "initializer": "80fde9315fa0ea03813c5f42b232d65d6ad549b8c1df5792eed1a73a7178a500",
     "traces": {
       "traces/glm53.c1.mtp4.jsonl": "3394d1960cdc1c814f09c7a2d37a08845c36acdfb0ab3767df4474105ec85b70",
       "traces/glm53.c2.mtp4.jsonl": "7254feeaf1dc405c5ebc1250aafc189fd136a174a6dde83ad342154106ae0d5f",
@@ -87,7 +91,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09446, "baseline_ms": 0.1585}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.092, "baseline_ms": 0.1589}}
       ]
     }
   ]

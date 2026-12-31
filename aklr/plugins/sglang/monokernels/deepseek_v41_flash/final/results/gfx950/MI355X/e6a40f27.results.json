@@ -1,0 +1,73 @@
+{
+  "kernel": "e6a40f27",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "f228ab324645be8c5a87370fae1f42b283a658c44de9380d9c7263398c8aff88",
+    "operator": "bb13e290195f4ce20f5f488fca5b12f1dc059c1aa5497de785a4939356389704",
+    "reference": "8655cdef533b81a01e8476021789fd38e5c0836373e93cefe7efbe6789d02fe2",
+    "baseline": "f3d87b60e6f18db79b5a41235dc0e079f95afd845ed68a7d2db7a29d6b750a96",
+    "initializer": "7c163a90c11d4a3a89fec623e7b0b25bbf7a2493f089840da32709fafd3d7fa9",
+    "traces": {"traces/rows_1_16.json": "ca881adb0f43f6063c796004765d2d0800d6ee6909c1ae8bbdb0033c0df0b050"}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.deepseek_v41_final@1",
+        "axes": {
+          "rows": {"range": [1, 16]},
+          "streams": {"fixed": 4},
+          "hidden": {"fixed": 5120},
+          "ranks": {"fixed": 4}
+        },
+        "inputs": {
+          "mlp_out": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "post": {"tensor": {"dtype": "float32"}},
+          "comb": {"tensor": {"dtype": "float32"}},
+          "pre": {"tensor": {"dtype": "float32"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}}
+        },
+        "traces": ["traces/rows_1_16.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007078, "baseline_ms": 0.01147}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.deepseek_v41_final@1",
+        "axes": {
+          "rows": {"range": [1, 16]},
+          "streams": {"fixed": 4},
+          "hidden": {"fixed": 5120},
+          "ranks": {"fixed": 4}
+        },
+        "inputs": {
+          "mlp_out": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "post": {"tensor": {"dtype": "float32"}},
+          "comb": {"tensor": {"dtype": "float32"}},
+          "pre": {"tensor": {"dtype": "float32"}},
+          "norm_weight": {"tensor": null}
+        },
+        "traces": ["traces/rows_1_16.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005846, "baseline_ms": 0.009124}}
+      ]
+    }
+  ]
+}

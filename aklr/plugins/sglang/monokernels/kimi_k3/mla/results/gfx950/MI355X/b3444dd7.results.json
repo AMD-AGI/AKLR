@@ -1,0 +1,65 @@
+{
+  "kernel": "b3444dd7",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "126304b7668b0d6da1733fe4bae7c70931e7efffd4f7330d8a5904bb376efe84",
+    "operator": "c9a86d2791bca5991bb07e275b7e369e92ee5662d2211dc9d6e0db3c0c741b4a",
+    "reference": "34fe870f01156bc4b1a259a173b5f363c1b831dae515ac4736072b9ecff6863e",
+    "baseline": "ca49d7b04dbbf7bb6b36ff7da21374562f78a42e6b2d75760cd05ddc5889f8a5",
+    "initializer": "ce264c074d3c16a099e201930a53ab06dae9af4240b1d82a34647c96c714e001",
+    "traces": {"traces/kimi_k3.verify.c1.q8.jsonl": "9be07f392211e6a26e49685e5205b1291cb46ff604d601f8813778ea49142aab"}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.kimi_k3_mla@1",
+        "axes": {
+          "rows": {"fixed": 8},
+          "d_model": {"fixed": 7168},
+          "bank_rows": {"fixed": 8},
+          "one": {"fixed": 1},
+          "d_latent": {"fixed": 2112},
+          "q_rank": {"fixed": 1536},
+          "kv_rank": {"fixed": 512},
+          "d_q": {"fixed": 2304},
+          "heads": {"fixed": 12},
+          "d_nope": {"fixed": 128},
+          "d_v": {"fixed": 128},
+          "d_proj": {"fixed": 1536},
+          "d_kv": {"fixed": 576},
+          "bounds": {"fixed": 2}
+        },
+        "inputs": {
+          "prefix": {"tensor": {"dtype": "bfloat16"}},
+          "bank": {"tensor": {"dtype": "bfloat16"}},
+          "res_proj_weight": {"tensor": {"dtype": "bfloat16"}},
+          "res_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "in_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "qkv_a_weight": {"tensor": {"dtype": "bfloat16"}},
+          "q_a_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "kv_a_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "q_b_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w_kc": {"tensor": {"dtype": "bfloat16"}},
+          "w_vc": {"tensor": {"dtype": "bfloat16"}},
+          "g_weight": {"tensor": {"dtype": "bfloat16"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "out_cache_loc": {"tensor": {"dtype": "int64"}},
+          "kv_indptr": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}}
+        },
+        "traces": ["traces/kimi_k3.verify.c1.q8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06753, "baseline_ms": 0.1725}}
+      ]
+    }
+  ]
+}

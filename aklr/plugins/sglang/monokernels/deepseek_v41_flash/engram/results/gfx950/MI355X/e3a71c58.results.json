@@ -1,0 +1,73 @@
+{
+  "kernel": "e3a71c58",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "b221a24f096f28d15da7d52a20c2dadc62ead4cb474a3eb3ff9922a06b9a232f",
+    "operator": "9cfa5027ee05ba148abedc77d1641e0a4141ec69ac69be046a8e378dadd97b2a",
+    "reference": "c92689299ae2ac65f7466c724a3d3d15406dcf9458b4e2a693b06af324bc8d44",
+    "baseline": "7c44a79b44e631e4285249df4c8ced05d9f51bab54eb93b9035d15de601c0928",
+    "initializer": "16efe4136535843c4e003d697778462496c87ab051c529373eee7574b94b6ac2",
+    "traces": {"traces/rows_1_16.json": "ca881adb0f43f6063c796004765d2d0800d6ee6909c1ae8bbdb0033c0df0b050"}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.deepseek_v41_engram@1",
+        "axes": {
+          "rows": {"range": [1, 16]},
+          "streams": {"fixed": 4},
+          "hidden": {"fixed": 5120},
+          "hash_cols": {"fixed": 24},
+          "entry_cols": {"fixed": 256},
+          "entry_blocks": {"fixed": 8},
+          "kv_cols": {"fixed": 25600},
+          "kv_blocks": {"fixed": 800},
+          "looked_up": {"fixed": 6144},
+          "looked_up_blocks": {"fixed": 192},
+          "ranks": {"fixed": 4}
+        },
+        "inputs": {"shuffled": {"scalar": false}},
+        "traces": ["traces/rows_1_16.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01542, "baseline_ms": 0.06562}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.deepseek_v41_engram@1",
+        "axes": {
+          "rows": {"range": [1, 16]},
+          "streams": {"fixed": 4},
+          "hidden": {"fixed": 5120},
+          "hash_cols": {"fixed": 24},
+          "entry_cols": {"fixed": 256},
+          "entry_blocks": {"fixed": 8},
+          "kv_cols": {"fixed": 25600},
+          "kv_blocks": {"fixed": 800},
+          "looked_up": {"fixed": 6144},
+          "looked_up_blocks": {"fixed": 192},
+          "ranks": {"fixed": 4}
+        },
+        "inputs": {"shuffled": {"scalar": true}},
+        "traces": ["traces/rows_1_16.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01416, "baseline_ms": 0.06055}}
+      ]
+    }
+  ]
+}
