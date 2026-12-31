@@ -417,21 +417,46 @@ def test_a_build_replaces_artifacts_it_cannot_delete_file_by_file(operator, aot_
     assert len(list(aot_dir.iterdir())) == 1
 
 
-def test_a_precompile_is_called_with_what_the_workload_writes_and_the_plainest_of_what_it_does_not(operator):
+def put_trace(operator, name: str, text: str) -> None:
+    trace = Path(inspect.getfile(operator)).parent / name
+    trace.parent.mkdir(exist_ok=True)
+    trace.write_text(text)
+
+
+def test_a_precompile_is_called_with_what_the_workload_and_its_trace_write(operator):
     calls = []
     data = workload((4, 6))
+    put_trace(operator, "traces/m.json", '[{"m": 4, "k": 3, "negate": true}, {"m": 6}]')
     del data["axes"]["k"], data["inputs"]["negate"]
     (written,) = Kernel.from_json("000000b1", operator, kernel_file([data])).workloads
     aot._compile_workload(lambda **inputs: calls.append(inputs), operator, written)
-    assert [tuple(call["a"].shape) for call in calls] == [(4, 1), (5, 1), (6, 1)]
-    assert all(type(call["b"]).__name__ == "FakeTensor" and call["negate"] is False for call in calls)
+    assert [tuple(call["a"].shape) for call in calls] == [(4, 3), (6, 1)]
+    assert [call["negate"] for call in calls] == [True, False]
+    assert all(type(call["b"]).__name__ == "FakeTensor" for call in calls)
 
 
-def test_ranges_of_too_many_sizes_are_thinned_with_a_warning(operator, monkeypatch, log):
+@pytest.mark.parametrize(
+    ("name", "text", "sizes"),
+    [
+        ("traces/m.json", '[{"m": 5}, {"m": 9}]', [5, 9]),
+        ("traces/m.json", '{"m_of": "a server", "steps": [{"m": 5, "from": "a"}, {"m": 9}]}', [5, 9]),
+        ("traces/m.jsonl", '{"m": 5, "gap": 2}\n{"m": 9, "gap": 1}\n', [5, 9]),
+        ("traces/m.jsonl", '{"source": "a server"}\n[5, 2]\n', list(range(3, 21))),
+    ],
+    ids=["points", "steps", "lines", "without the axis: every size"],
+)
+def test_a_range_is_compiled_for_at_the_points_of_its_traces(operator, name, text, sizes):
+    put_trace(operator, name, text)
+    data = workload((3, 20)) | {"traces": [name]}
+    (written,) = Kernel.from_json("000000b1", operator, kernel_file([data])).workloads
+    assert [call["m"] for call in aot._points(operator, written)] == sizes
+
+
+def test_a_range_of_too_many_sizes_no_trace_tells_is_compiled_for_at_its_ends(operator, monkeypatch):
     monkeypatch.setattr(aot, "SCAN", 10)
+    put_trace(operator, "traces/m.json", "[[5, 2]]")
     (written,) = Kernel.from_json("000000b1", operator, kernel_file([workload((3, 20))])).workloads
-    assert [sizes["m"] for sizes in aot._sizes(written)] == [3, 4, 5, 7, 8, 9, 15, 16, 17, 20]
-    assert "not every size is compiled for" in log.text
+    assert [call["m"] for call in aot._points(operator, written)] == [3, 20]
 
 
 def test_a_build_logs_the_seconds_of_each_code(operator, aot_dir, fake_hip, log):
@@ -625,13 +650,6 @@ def test_a_precompile_that_reads_a_tensor_fails(operator, aot_dir):
     data["sources"]["kernel.py"] = source
     with pytest.raises(RuntimeError, match="reads a tensor, which has no data"):
         build_ahead([put_kernel(operator, "000000b1", data)], here(), aot_dir)
-
-
-@needs_triton
-def test_every_size_of_a_range_is_compiled_for(operator, aot_dir):
-    file = put_kernel(operator, "000000b1", triton_file([(4, 7)]))
-    assert build_ahead([file], here(), aot_dir) == 1
-    assert len(list((aot_dir / here()).glob("*/cache/*/*.hsaco"))) == 4
 
 
 @needs_triton
