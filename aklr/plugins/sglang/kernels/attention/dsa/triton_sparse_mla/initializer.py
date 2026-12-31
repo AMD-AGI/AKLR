@@ -64,9 +64,7 @@ class SparseMlaFwdInitializer(Initializer):
         groups = []
         for megabytes in CACHES_MB:
             pages = max(fullest, -(-megabytes * 2**20 // entry_bytes))
-            cache = torch.empty(pages, 1, d_qk, dtype=dtype["kv"])
-            if torch.cuda.is_available():  # compiling ahead, without one, reads no values
-                cache.copy_(torch.randn(cache.shape, generator=generator))
+            cache = torch.randn(pages, 1, d_qk, generator=generator).to(dtype["kv"])
             for trace, topk, step in steps:
                 if min(kv - q for q, kv in step) < 0:
                     raise ValueError(f"{trace}: {step}: a request's kv is at least its q")

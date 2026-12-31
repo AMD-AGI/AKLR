@@ -73,10 +73,8 @@ def _fp8_weight(
     experts: int, rows: int, cols: int, generator: torch.Generator
 ) -> tuple[torch.Tensor, torch.Tensor]:
     largest = torch.finfo(FP8_DTYPE).max
-    codes = torch.empty(experts, rows, cols, dtype=FP8_DTYPE)
-    if torch.cuda.is_available():  # compiling ahead, without one, reads no values
-        values = torch.randn(codes.shape, generator=generator) * 80
-        codes.copy_(values.clamp(-largest, largest))
+    values = torch.randn(experts, rows, cols, generator=generator) * 80
+    codes = values.clamp(-largest, largest).to(FP8_DTYPE)
     tiles = codes.reshape(experts, rows // TILE, TILE, cols // TILE, TILE).permute(0, 1, 3, 2, 4)
     shuffled = tiles.reshape(experts, rows, cols).contiguous()
     shuffled.is_shuffled = True  # type: ignore[attr-defined]  # aiter's mark, not a field of a tensor

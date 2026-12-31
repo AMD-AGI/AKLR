@@ -38,8 +38,6 @@ class AttnResHipInitializer(Initializer):
         generator = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
 
         def rows(*shape: int) -> torch.Tensor:
-            if not torch.cuda.is_available():  # compiling ahead, without one, reads no values
-                return torch.empty(shape, dtype=torch.bfloat16)
             size = ROW_SCALE * 2 ** (2 * torch.rand(*shape[:-1], 1, generator=generator) - 1)
             return (size * torch.randn(shape, generator=generator)).to(torch.bfloat16)
 
@@ -47,8 +45,7 @@ class AttnResHipInitializer(Initializer):
         for point in points:
             tokens, bank_rows, width = point["tokens"], point["bank_rows"], point["hidden_size"]
             prefix_sum, bank = rows(tokens, width), rows(tokens, bank_rows, width)
-            if torch.cuda.is_available():
-                bank[:, point["nvb"] :] = math.inf
+            bank[:, point["nvb"] :] = math.inf
             unwritten = torch.full_like(prefix_sum, math.nan)
             adds = passed["addend"] is not None
             tensors = {

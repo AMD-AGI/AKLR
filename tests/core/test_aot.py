@@ -602,6 +602,15 @@ def test_a_kernel_of_several_gpus_is_compiled_for_the_ranks_of_each_workload(
 
 
 @needs_triton
+@pytest.mark.parametrize("reads", ["assert type(a).__name__ == 'FakeTensor'", "a.sum().item()"])
+def test_a_precompile_is_given_tensors_of_no_data_unless_it_reads_them(operator, aot_dir, reads):
+    data = triton_file([4])
+    data["sources"]["kernel.py"] = TRITON_SOURCE.replace("    add.warmup", f"    {reads}\n    add.warmup")
+    assert build_ahead([put_kernel(operator, "000000b1", data)], here(), aot_dir) == 1
+    assert len(list((aot_dir / here()).glob("*/cache/*/*.hsaco"))) == 1
+
+
+@needs_triton
 @pytest.mark.parametrize(
     ("precompile", "raises", "said"),
     [

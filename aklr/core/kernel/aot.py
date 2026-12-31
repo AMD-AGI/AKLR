@@ -8,19 +8,21 @@ import os
 import shutil
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from contextlib import contextmanager
 from dataclasses import replace
 from multiprocessing import get_context
 from pathlib import Path
+from typing import Any
 
 import torch.distributed as dist
+import torch.testing._internal.distributed.fake_pg  # noqa: F401 - registers the backend fake
+from torch._subclasses.fake_tensor import FakeTensorMode
 
 from aklr.core.kernel import Kernel
 from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, cache_directory
 from aklr.core.logger import logger
-from aklr.core.operator import DistOperator, FixedValue, Operator, Workload
+from aklr.core.operator import Operator, Workload
 from aklr.core.platform.device import Arch
 from aklr.core.platform.versions import toolchain, unsatisfied_requirements
 
@@ -86,9 +88,7 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
             continue
         precompile = builder.load(replace(kernel, entry=kernel.precompile), cache)
         for workload in kernel.workloads:
-            with _process_group(operator, workload):
-                for inputs in operator.inputs_from_workload(workload, seed=0):
-                    precompile(**inputs)
+            _compile_workload(precompile, operator, workload)
         if not any(compiled.glob("*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
     # not read by what loads the artifact
@@ -100,20 +100,22 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
     return time.monotonic() - started
 
 
-@contextmanager
-def _process_group(operator: type[Operator], workload: Workload) -> Iterator[None]:
-    """For an operator several GPUs compute together, makes this process rank 0 of the workload's ranks, in a
-    group whose communication does nothing.
+def _compile_workload(precompile: Callable[..., Any], operator: type[Operator], workload: Workload) -> None:
+    """Compiles what the workload's test inputs need, as rank 0 of its ranks, 1 where it has none, whose
+    communication does nothing. The inputs have no data, unless making or compiling them reads it.
     """
-    ranks = workload.axes.get("ranks")
-    if not (issubclass(operator, DistOperator) and isinstance(ranks, FixedValue)):
-        yield
-        return
-    import torch.testing._internal.distributed.fake_pg  # noqa: F401 - registers the backend
 
-    dist.init_process_group("fake", store=dist.HashStore(), rank=0, world_size=ranks.size)
+    def _compile_inputs() -> None:
+        for inputs in operator.inputs_from_workload(workload, seed=0):
+            precompile(**inputs)
+
+    ranks = getattr(workload.axes.get("ranks"), "size", 1)
+    dist.init_process_group("fake", store=dist.HashStore(), rank=0, world_size=ranks)
     try:
-        yield
+        with FakeTensorMode(allow_non_fake_inputs=True):
+            _compile_inputs()
+    except RuntimeError:
+        _compile_inputs()
     finally:
         dist.destroy_process_group()
 
