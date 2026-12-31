@@ -3,28 +3,42 @@
 
 """Compiles kernels ahead of time into artifacts, which build loads in place of compiling. It needs no GPU."""
 
+import itertools
 import json
+import math
 import os
 import shutil
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import replace
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
+import torch
 import torch.distributed as dist
-import torch.testing._internal.distributed.fake_pg  # noqa: F401 - registers the backend fake
-from torch._subclasses.fake_tensor import FakeTensorMode
+import torch.testing._internal.distributed.fake_pg
+from torch._subclasses.fake_tensor import DataDependentOutputException, FakeTensorMode
 
 from aklr.core.kernel import Kernel
 from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, cache_directory
 from aklr.core.logger import logger
-from aklr.core.operator import Operator, Workload
+from aklr.core.operator import (
+    Definition,
+    FixedValue,
+    Operator,
+    RangeValue,
+    ScalarValue,
+    Tensor,
+    TensorValue,
+    Workload,
+)
 from aklr.core.platform.device import Arch
 from aklr.core.platform.versions import toolchain, unsatisfied_requirements
+
+SCAN = 1 << 16  # a workload's ranges are tried at every size, up to this many calls
 
 
 def build_artifacts(
@@ -101,23 +115,74 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
 
 
 def _compile_workload(precompile: Callable[..., Any], operator: type[Operator], workload: Workload) -> None:
-    """Compiles what the workload's test inputs need, as rank 0 of its ranks, 1 where it has none, whose
-    communication does nothing. The inputs have no data, unless making or compiling them reads it.
+    """Compiles what the workload's calls need, as rank 0 of its ranks, 1 where it has none, whose
+    communication does nothing. The calls are made of the workload's JSON alone, and their tensors have no
+    data: a precompile that reads one raises.
     """
-
-    def _compile_inputs() -> None:
-        for inputs in operator.inputs_from_workload(workload, seed=0):
-            precompile(**inputs)
-
     ranks = getattr(workload.axes.get("ranks"), "size", 1)
     dist.init_process_group("fake", store=dist.HashStore(), rank=0, world_size=ranks)
     try:
         with FakeTensorMode(allow_non_fake_inputs=True):
-            _compile_inputs()
-    except RuntimeError:
-        _compile_inputs()
+            for sizes in _sizes(workload):
+                precompile(**_inputs(operator.definition, workload, sizes))
+    except DataDependentOutputException as error:  # it cannot be sent to the process that waits for this one
+        raise RuntimeError(f"precompile reads a tensor, which has no data: {error.func}") from error
     finally:
         dist.destroy_process_group()
+
+
+def _sizes(workload: Workload) -> Iterator[dict[str, int]]:
+    """The sizes of the workload's axes, by name, for each call to make: a fixed axis has its size, a range
+    every size of it in turn. A workload of more than SCAN calls has its ranges thinned, one at a time with
+    the others at an end of theirs, and a warning says so: what its kernel compiles between the sizes left is
+    for its precompile to compile.
+    """
+    ranges: list[Sequence[int]] = [
+        range(value.min, value.max + 1) if isinstance(value, RangeValue) else [value.size]
+        for value in workload.axes.values()
+        if isinstance(value, RangeValue | FixedValue)  # it is one of the two
+    ]
+    calls: Iterable[tuple[int, ...]] = itertools.product(*ranges)
+    if math.prod(map(len, ranges)) > SCAN:
+        logger.warning("%s: not every size is compiled for: %s", workload.operator, workload.axes)
+        ends = [tuple(sizes[end] for sizes in ranges) for end in (0, -1)]
+        calls = dict.fromkeys(
+            (*others[:axis], size, *others[axis + 1 :])
+            for others in ends
+            for axis, sizes in enumerate(ranges)
+            for size in _thinned(sizes)
+        )
+    for sizes in calls:
+        yield dict(zip(workload.axes, sizes, strict=True))
+
+
+def _thinned(sizes: Sequence[int]) -> list[int]:
+    """The ends of a range, and the powers of two in it with the sizes beside them."""
+    low, high = sizes[0], sizes[-1]
+    beside = {2**bit + step for bit in range(high.bit_length() + 1) for step in (-1, 0, 1)}
+    return sorted({low, high} | {size for size in beside if low < size < high})
+
+
+def _inputs(definition: Definition, workload: Workload, sizes: dict[str, int]) -> dict[str, Any]:
+    """A call of the workload at these sizes: every input by name, as the workload's JSON writes it. A
+    tensor has no data, a storage of its own and no gaps. What the JSON leaves open is the plainest it
+    may be: an axis 1, an optional input left out, another tensor of its first dtype, another scalar the
+    first value it may take. A kernel that compiles one way for that and another for the rest is to
+    compile the rest in its precompile.
+    """
+    inputs: dict[str, Any] = {}
+    for name, arg in definition.inputs.items():
+        written = workload.inputs.get(name)
+        if isinstance(arg, Tensor):
+            unwritten = None if arg.optional else arg.dtypes[0]
+            dtype = written.dtype if isinstance(written, TensorValue) else unwritten
+            shape = [sizes.get(axis.name, 1) for axis in arg.shape]
+            inputs[name] = None if dtype is None else torch.empty(shape, dtype=dtype)
+        elif isinstance(written, ScalarValue):
+            inputs[name] = written.value
+        else:
+            inputs[name] = arg.default if arg.optional else arg.values[0] if arg.values else arg.type()
+    return inputs
 
 
 def _set_target(kernel: Kernel, cache: Path) -> None:

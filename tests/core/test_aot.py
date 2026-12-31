@@ -417,6 +417,23 @@ def test_a_build_replaces_artifacts_it_cannot_delete_file_by_file(operator, aot_
     assert len(list(aot_dir.iterdir())) == 1
 
 
+def test_a_precompile_is_called_with_what_the_workload_writes_and_the_plainest_of_what_it_does_not(operator):
+    calls = []
+    data = workload((4, 6))
+    del data["axes"]["k"], data["inputs"]["negate"]
+    (written,) = Kernel.from_json("000000b1", operator, kernel_file([data])).workloads
+    aot._compile_workload(lambda **inputs: calls.append(inputs), operator, written)
+    assert [tuple(call["a"].shape) for call in calls] == [(4, 1), (5, 1), (6, 1)]
+    assert all(type(call["b"]).__name__ == "FakeTensor" and call["negate"] is False for call in calls)
+
+
+def test_ranges_of_too_many_sizes_are_thinned_with_a_warning(operator, monkeypatch, log):
+    monkeypatch.setattr(aot, "SCAN", 10)
+    (written,) = Kernel.from_json("000000b1", operator, kernel_file([workload((3, 20))])).workloads
+    assert [sizes["m"] for sizes in aot._sizes(written)] == [3, 4, 5, 7, 8, 9, 15, 16, 17, 20]
+    assert "not every size is compiled for" in log.text
+
+
 def test_a_build_logs_the_seconds_of_each_code(operator, aot_dir, fake_hip, log):
     files = [put_kernel(operator, f"000000b{i}", hip()) for i in range(2)]  # of one code
     build_ahead(files, here(), aot_dir)
@@ -602,12 +619,19 @@ def test_a_kernel_of_several_gpus_is_compiled_for_the_ranks_of_each_workload(
 
 
 @needs_triton
-@pytest.mark.parametrize("reads", ["assert type(a).__name__ == 'FakeTensor'", "a.sum().item()"])
-def test_a_precompile_is_given_tensors_of_no_data_unless_it_reads_them(operator, aot_dir, reads):
+def test_a_precompile_that_reads_a_tensor_fails(operator, aot_dir):
     data = triton_file([4])
-    data["sources"]["kernel.py"] = TRITON_SOURCE.replace("    add.warmup", f"    {reads}\n    add.warmup")
-    assert build_ahead([put_kernel(operator, "000000b1", data)], here(), aot_dir) == 1
-    assert len(list((aot_dir / here()).glob("*/cache/*/*.hsaco"))) == 1
+    source = TRITON_SOURCE.replace("    add.warmup", "    a.sum().item()\n    add.warmup")
+    data["sources"]["kernel.py"] = source
+    with pytest.raises(RuntimeError, match="reads a tensor, which has no data"):
+        build_ahead([put_kernel(operator, "000000b1", data)], here(), aot_dir)
+
+
+@needs_triton
+def test_every_size_of_a_range_is_compiled_for(operator, aot_dir):
+    file = put_kernel(operator, "000000b1", triton_file([(4, 7)]))
+    assert build_ahead([file], here(), aot_dir) == 1
+    assert len(list((aot_dir / here()).glob("*/cache/*/*.hsaco"))) == 4
 
 
 @needs_triton
