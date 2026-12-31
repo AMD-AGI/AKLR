@@ -95,6 +95,8 @@
 | `KimiK3ForConditionalGeneration` | Kimi-K3 | `monokernels/kimi_k3/` |
 | `Qwen4ExpForConditionalGeneration` | Qwen3.8-Flash-Next | `monokernels/qwen38_flash_next/` |
 | `Qwen4ExpForCausalLMMTP` | Qwen3.8-Flash-Next 的草稿模型 | `monokernels/qwen38_flash_next/` |
+| `DeepseekV4ForCausalLM` | DeepSeek-V4.1-Flash | `monokernels/deepseek_v41_flash/` |
+| `DeepseekV4ForCausalLMDSpark` | DeepSeek-V4.1-Flash 的草稿模型 | `monokernels/deepseek_v41_flash/` |
 
 `monokernels/glm53/` 里已有的块：
 
@@ -117,3 +119,12 @@
 | 块 | 算子 | 算子目录 |
 |---|---|---|
 | 层，三种：GDN 层，自己选块的稀疏注意力层，用给定选择的稀疏注意力层（草稿模型用） | `sglang.qwen38_gdn_layer@1`、`sglang.qwen38_qsa_index_layer@1`、`sglang.qwen38_qsa_layer@1` | `monokernels/qwen38_flash_next/layers/` |
+
+`monokernels/deepseek_v41_flash/` 里已有的块：
+
+| 块 | 算子 | 算子目录 |
+|---|---|---|
+| 层，五种：只看窗口的（草稿模型的层也是），用前面的层选好的压缩 KV 的，在候选块里选的，两个 token 合成一条压缩 KV 并选的，写压缩 KV 并给出候选块的 | `sglang.deepseek_v41_window_layer@1`、`sglang.deepseek_v41_sparse_layer@1`、`sglang.deepseek_v41_index_layer@1`、`sglang.deepseek_v41_pair_source_layer@1`、`sglang.deepseek_v41_candidate_source_layer@1` | `monokernels/deepseek_v41_flash/layers/` |
+| token embedding，展开成 4 条流（草稿模型也用） | `sglang.deepseek_v41_embed@1` | `monokernels/deepseek_v41_flash/embed/` |
+| Engram，第 1、14 层之前，连同上一层输出的跨卡求和 | `sglang.deepseek_v41_engram@1` | `monokernels/deepseek_v41_flash/engram/` |
+| 最后一层之后的合并和 norm（草稿模型也用，没有 norm） | `sglang.deepseek_v41_final@1` | `monokernels/deepseek_v41_flash/final/` |

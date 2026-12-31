@@ -1,0 +1,6 @@
+{"model": "deepseek-ai/DeepSeek-V4.1-Flash", "steps": "not recorded: contexts of every regime the layers have: all entries taken (300 tokens), the best 512 (from 1201), the best of the candidate blocks (over 16384), up to nearly the longest; even and odd; a verify step of 2 requests of 6 rows, [rows, the tokens its last row sees]"}
+[[6, 300], [6, 16384]]
+[[6, 1201], [6, 40001]]
+[[6, 9000], [6, 262144]]
+[[6, 16384], [6, 1048570]]
+[[6, 40001], [6, 300]]

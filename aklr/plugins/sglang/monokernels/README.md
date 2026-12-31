@@ -240,9 +240,11 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 
 ## 3 规则
 
-1. 只使用 mono-kernel 入口。不修改 SGLang 和 aiter 的函数、对象、环境变量。例外只有一处，做法与 sgl-amd-mono 相同：包住草稿模型的 `forward`。原因是 SGLang 的入口不把草稿模型的 step 交给 spec。它只在 AKLR 接管的 step 里起作用，其他的 step 调用原来的 forward。
+1. 这个目录里的代码只使用 mono-kernel 入口，不在这里替换 SGLang 和 aiter 的函数、对象，也不改它们的环境变量。例外只有一处，做法与 sgl-amd-mono 相同：包住草稿模型的 `forward`。原因是 SGLang 的入口不把草稿模型的 step 交给 spec。它只在 AKLR 接管的 step 里起作用，其他的 step 调用原来的 forward。
 
-   logits 由 SGLang 的 logits processor 计算，不做成块：SGLang 的 forward 在 logits processor 内部计算 logits，没有参数可以把 kernel 的结果传进去。
+   这条只管 `monokernels/`：模型 forward 之外的函数和层要接管时，放到 `kernels/`、`layers/` 或 `models/`，按那里的规则做，可以和 mono 同时生效。
+
+   logits 由 SGLang 的 logits processor 计算，不做成块：SGLang 的 forward 在 logits processor 内部计算 logits，没有参数可以把 kernel 的结果传进去。要接管它，用 `layers/`。
 2. SGLang 的张量（权重、KV cache、页表等）原样传给算子。不为了方便 kernel 而改变它们的布局或精度。
 3. AKLR 的块之间传递的量是例外。它的形式可以与 SGLang 的不同，但必须是同一个量，并且要在算子的说明里写清楚。例如 SGLang 的层之间传递“这一层的输出”和“residual”两部分，`glm53` 的层之间传递的是两者之和。
 4. 缺少 kernel 时报错，不退回 SGLang 自己的代码。kernel 只在启动时选一次。`SPEC` 只声明每种块都支持的行数。
@@ -273,6 +275,8 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 3. 没有做成块的部分，例如最后的 norm 和 logits processor，调用 SGLang 自己的代码。
 
 草稿模型是 SGLang 另外加载的一个模型，有自己的 `SPEC`。SGLang 的入口只把主模型的 step 交给 spec，不交草稿模型的 step。所以草稿模型的 `SPEC.build` 自己包住它的 forward：行数在支持范围内的草稿 step 使用 kernel，其他的 step 调用原来的 forward。
+
+DSpark 的草稿模型不用包。SGLang 把它的草稿 step 当作 verify step 交给 spec，每个请求的行数由 `SPEC` 的 `tokens_per_request` 给出。例子见 `deepseek_v41_flash/draft.py`。
 
 ### 4.2 对照开关
 
