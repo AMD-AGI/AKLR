@@ -20,6 +20,7 @@
 | `sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode.commit_gdn_replayssm_circular` | | `sglang.commit_gdn_replayssm_circular@1` | `kernels/attention/linear/gdn_replayssm_spec_decode/` |
 | `sglang.kernels.ops.gemm.mxfp8_amd_gfx95.dot_scaled_mxfp8_blockscaled_linear` | MiniMax-M3 | `sglang.dot_scaled_mxfp8_blockscaled_linear@1` | `kernels/gemm/mxfp8_amd_gfx95/` |
 | `sglang.kernels.ops.moe.mxfp8_moe_amd_gfx95.fused_moe_mxfp8_native` | MiniMax-M3 | `sglang.fused_moe_mxfp8_native@1` | `kernels/moe/mxfp8_moe_amd_gfx95/` |
+| `sglang.kernels.ops.sampling.argmax` | DeepSeek-V4.1-Flash | `sglang.argmax@1` | `kernels/sampling/` |
 
 ## 2 `layers/`
 
