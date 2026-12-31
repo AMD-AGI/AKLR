@@ -3,43 +3,33 @@
 
 """Compiles kernels ahead of time into artifacts, which build loads in place of compiling. It needs no GPU."""
 
-import inspect
-import itertools
 import json
-import math
 import os
 import shutil
 import tempfile
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from contextlib import suppress
 from dataclasses import replace
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
-import torch
 import torch.distributed as dist
-import torch.testing._internal.distributed.fake_pg
-from torch._subclasses.fake_tensor import DataDependentOutputException, FakeTensorMode
+import torch.testing._internal.distributed.fake_pg  # noqa: F401 - registers the "fake" process group
+from torch._subclasses.fake_tensor import (
+    DataDependentOutputException,
+    DynamicOutputShapeException,
+    FakeTensorMode,
+)
 
 from aklr.core.kernel import Kernel
 from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, cache_directory
 from aklr.core.logger import logger
-from aklr.core.operator import (
-    Definition,
-    FixedValue,
-    Operator,
-    RangeValue,
-    ScalarValue,
-    Tensor,
-    TensorValue,
-    Workload,
-)
+from aklr.core.operator import Operator, Workload
 from aklr.core.platform.device import Arch
 from aklr.core.platform.versions import toolchain, unsatisfied_requirements
-
-SCAN = 1 << 16  # calls: a workload whose traces core cannot read is compiled at every size, up to these
 
 
 def build_artifacts(
@@ -63,7 +53,8 @@ def build_artifacts(
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as temporary:
         built = Path(temporary)
-        pool = ProcessPoolExecutor(workers, get_context("spawn"))
+        # a process a code: what one imports, as an operator its engine, may change what the next compiles
+        pool = ProcessPoolExecutor(workers, get_context("spawn"), max_tasks_per_child=1)
         try:
             (built / arch).mkdir()
             compiling = {
@@ -116,68 +107,27 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
 
 
 def _compile_workload(precompile: Callable[..., Any], operator: type[Operator], workload: Workload) -> None:
-    """Compiles what the workload's calls need, as rank 0 of its ranks, 1 where it has none, whose
-    communication does nothing. The calls are made of the workload and its traces, and their tensors have no
-    data: a precompile that reads one raises.
+    """Calls precompile with each call the evaluation makes of the workload, as rank 0 of its ranks. The
+    tensors have no data, but those of an Initializer that reads what it makes.
     """
+    calls: list[dict[str, Any]] = []
     ranks = getattr(workload.axes.get("ranks"), "size", 1)
     dist.init_process_group("fake", store=dist.HashStore(), rank=0, world_size=ranks)
     try:
+        with (
+            suppress(DataDependentOutputException, DynamicOutputShapeException),
+            FakeTensorMode(allow_non_fake_inputs=True),
+        ):
+            calls = operator.inputs_from_workload(workload, seed=0)
+        calls = calls or operator.inputs_from_workload(workload, seed=0)  # the Initializer reads its own
         with FakeTensorMode(allow_non_fake_inputs=True):
-            for point in _points(operator, workload):
-                precompile(**_inputs(operator.definition, workload, point))
-    except DataDependentOutputException as error:  # it cannot be sent to the process that waits for this one
+            for inputs in calls:
+                precompile(**inputs)
+    except (DataDependentOutputException, DynamicOutputShapeException) as error:
+        # it cannot be sent to the process that waits for this one
         raise RuntimeError(f"precompile reads a tensor, which has no data: {error.func}") from error
     finally:
         dist.destroy_process_group()
-
-
-def _points(operator: type[Operator], workload: Workload) -> list[dict[str, Any]]:
-    """The calls evaluation tests the workload at, each its axes' sizes and its scalars, by name: what the
-    workload writes, with each point of its traces, as the operators' Initializers join them. Any other size
-    in a range is compiled for when a call has it. Traces whose points are not objects are read by the
-    operator's Initializer alone: every size of the ranges then, or both ends where those are more than SCAN
-    calls, the rest being for the precompile to compile.
-    """
-    fixed = {name: value.size for name, value in workload.axes.items() if isinstance(value, FixedValue)}
-    ranges = {name: value for name, value in workload.axes.items() if isinstance(value, RangeValue)}
-    scalars = {name: value.value for name, value in workload.inputs.items() if isinstance(value, ScalarValue)}
-    points: list[dict[str, Any]] = []
-    for trace in workload.traces:
-        text = (Path(inspect.getfile(operator)).parent / trace).read_text()
-        steps = map(json.loads, text.splitlines()) if trace.endswith(".jsonl") else json.loads(text)
-        if isinstance(steps, dict):
-            steps = steps["steps"]
-        points += [step for step in steps if isinstance(step, dict) and ranges.keys() <= step.keys()]
-    if ranges and not points:
-        sizes = [range(value.min, value.max + 1) for value in ranges.values()]
-        calls: Iterable[tuple[int, ...]] = itertools.product(*sizes)
-        if math.prod(map(len, sizes)) > SCAN:
-            calls = [tuple(size[end] for size in sizes) for end in (0, -1)]
-        points = [dict(zip(ranges, call, strict=True)) for call in calls]
-    return [point | fixed | scalars for point in points or [{}]]
-
-
-def _inputs(definition: Definition, workload: Workload, point: dict[str, Any]) -> dict[str, Any]:
-    """A call of the workload at this point: every input by name. A tensor has no data, a storage of its own
-    and no gaps. What neither the workload nor the point writes is the plainest it may be: an axis 1, an
-    optional input left out, another tensor of its first dtype, another scalar the first value it may take. A
-    kernel that compiles one way for that and another for the rest is to compile the rest in its precompile.
-    """
-    inputs: dict[str, Any] = {}
-    for name, arg in definition.inputs.items():
-        written = workload.inputs.get(name)
-        if isinstance(arg, Tensor):
-            unwritten = None if arg.optional else arg.dtypes[0]
-            dtype = written.dtype if isinstance(written, TensorValue) else unwritten
-            sizes = [point.get(axis.name, 1) for axis in arg.shape]
-            shape = [size if isinstance(size, int) else 1 for size in sizes]  # else not the axis's size
-            inputs[name] = None if dtype is None else torch.empty(shape, dtype=dtype)
-        elif name in point:
-            inputs[name] = point[name]
-        else:
-            inputs[name] = arg.default if arg.optional else arg.values[0] if arg.values else arg.type()
-    return inputs
 
 
 def _set_target(kernel: Kernel, cache: Path) -> None:
@@ -188,6 +138,8 @@ def _set_target(kernel: Kernel, cache: Path) -> None:
         "FLYDSL_RUNTIME_CACHE_DIR": str(cache),
         "FLYDSL_GPU_ARCH": kernel.arch,
         "COMPILE_ONLY": "1",  # else FlyDSL launches what is given addresses in place of tensors
+        "GPU_ARCHS": kernel.arch,
+        "AITER_AOT_REPLAY": "1",  # has aiter, which an operator may ask, take GPU_ARCHS for the GPU's arch
     }
     os.environ.pop("ARCH", None)  # some versions of FlyDSL prefer it to FLYDSL_GPU_ARCH
     if kernel.language == "triton":
