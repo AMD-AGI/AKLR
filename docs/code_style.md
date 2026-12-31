@@ -39,7 +39,7 @@ ruff format .        # 自动排版
 
 ruff 和 mypy 的规则在 `pyproject.toml` 里配置。个别规则在那里关掉了，每条都写了原因。
 
-有四个检查是 AKLR 自己写的，脚本在 `scripts/lint/`，由 `.pre-commit-config.yaml` 调用。pre-commit 调用的脚本都放在这个目录下，只有 kernel-optimization-book 的两个检查例外：它们用书自己的 `maintenance/` 里的脚本，见 [harness/README.md](../harness/README.md) 第 3 节。书和它的测试按书自己的规范写，`pyproject.toml` 让 ruff 的 lint 不检查它们。自动化的脚本和测试也不检查，见 [它的 README](../harness/automations/README.md) 第 5 节。
+有四个检查是 AKLR 自己写的，脚本在 `scripts/lint/`，由 `.pre-commit-config.yaml` 调用。pre-commit 调用的脚本都放在这个目录下，只有 kernel-optimization-book 的两个检查例外：它们用书自己的 `maintenance/` 里的脚本，见 [harness/README.md](../harness/README.md) 第 3 节。书和它的测试按书自己的规范写，`pyproject.toml` 让 ruff 的 lint 不检查它们。
 
 ## 2 工具检查的规则
 

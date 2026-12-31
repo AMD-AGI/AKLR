@@ -311,7 +311,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 | `workflows/reusable-plugin.yaml` | 一个 plugin 从 `build wheel` 到 `speed` 的步骤，`ci.yaml` 对每个 plugin 调用一次。单独一个文件，是因为 `needs` 只能等一个 matrix 的全部 job，写在一起，plugin 之间就要互相等 |
 | `workflows/reusable-build-wheel.yaml` | 构建 wheel。单独一个文件，是为了以后的端到端和发布也能调用 |
 | `workflows/change-check.yaml` | 改动检查 |
-| `workflows/*.lock.yml` | 自动化，由脚本生成，见 [../harness/automations/README.md](../harness/automations/README.md) |
+| `workflows/*.lock.yml` | 自动化的流程，不属于 CI。由脚本生成，不要直接修改，见 [../harness/automations/README.md](../harness/automations/README.md) |
 | `actions/setup-torch-cpu` | 在 GitHub 的机器上安装 Python 和 CPU 版的 torch |
 | `actions/setup-aiter` | 安装 `stack.json` 指定的 aiter |
 | `actions/setup-rocjitsu` | 安装 `race` 和 `waitcheck` 用的工具 |
@@ -322,7 +322,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 ### 8.2 机器
 
-- `aklr-cpu` 是 SaFE 上 `global-cpu` 里的 30 个 runner，每个 8 核、32 GB 内存、70 GB 磁盘。它们上面的 job 都要在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
+- `aklr-cpu` 是 SaFE 上 `global-cpu` 里的 30 个 runner，每个 8 核、32 GB 内存、70 GB 磁盘。它们上面的 job 都要在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。自动化的 job 例外：它要自己启动沙箱，所以不在容器里运行，开始时先用一个 root 的容器清空工作目录。
 - 一个 GPU job 占用一整台机器，机器不够时排队。开始时发现有人在用 GPU，job 就失败，之后重新运行即可。
 - `publish` 用到机器人的私钥，不能放到 `aklr-cpu` 上，因为那里也运行 PR 的代码。
 
