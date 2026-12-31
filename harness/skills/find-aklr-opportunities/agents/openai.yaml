@@ -1,0 +1,4 @@
+interface:
+  display_name: "Find AKLR Opportunities"
+  short_description: "Sort a diagnosis's hotspots by what AKLR can do about each"
+  default_prompt: "Use $find-aklr-opportunities to sort the hotspots in this hotspots.json."
