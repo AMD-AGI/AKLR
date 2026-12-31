@@ -197,9 +197,7 @@ folders included.
   version. Re-read each `language-note`
   against the new source; a `source-semantics` page is possibly stale, not wrong. Set `flydsl` once the page is
   checked. Move the links pinned to `v0.3.2` and re-check `flydsl/guides.md` against the new version.
-- **Gaps**: the `KB: no-match <question>` lines that the runs asking for them leave (`SKILL.md` § How to look things
-  up) are the next pages to write. Kernels, fixes and known traps
-  without a `cases/` or `pitfalls/` page are the others.
+- **Gaps**: kernels, fixes and known traps without a `cases/` or `pitfalls/` page are the next pages to write.
 - **Size**: `python maintenance/book_budget.py --check <revision>` holds a change: the book does not grow, a case
   page stays under 3,500 words of prose and code and any other page under 7,000, a title under 25 words, `## Evidence` at most
   half a page. A page over a cap that a change edits is cut in what it is over: over its words, it does not grow;

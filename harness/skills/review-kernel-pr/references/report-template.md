@@ -2,7 +2,7 @@
 
 - **Verdict:** PASS / CHANGES REQUIRED / BLOCKED
 - **Scope and claimed benefit:**
-- **Integration and code-preview assessment:**
+- **Integration assessment:**
 - **Findings, ordered by severity:**
 - **Correctness and edge-case evidence:**
 - **Sanitizer or runtime-safety evidence:**

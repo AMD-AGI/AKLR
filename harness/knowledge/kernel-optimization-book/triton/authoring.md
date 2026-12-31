@@ -24,7 +24,7 @@ sources:
 
 How to write a Triton or Gluon kernel that replaces one op of an inference framework at a fixed list of sizes, and
 check it at each of them, on gfx950 (MI355X) with Triton 3.8.0. The setting: a host function, `run` in the examples,
-receives the op's tensors and scalars with every output preallocated and launches the kernel or kernels; a "size" is
+receives the op's tensors and scalars, launches the kernel or kernels and returns the outputs; a "size" is
 one value of each variable dimension of the op (a token count); the caller sends it only calls of those sizes, takes its
 own path for the rest, and may capture the call into a CUDA graph and replay it.
 
@@ -89,10 +89,10 @@ code (MoE layer labels: [moe.md](moe.md) §1).
 
 ## 4. `run`: what it receives, what it must not do
 
-`run` takes the op's arguments keyword-only (an absent optional input is `None`) and every output, preallocated; it
-returns nothing, must write every output (§8), write no read-only input, and be right for every value of a scalar's
-range. MXFP4 and e8m0 tensors may arrive as `torch.float4_e2m1fn_x2` /
-`torch.float8_e8m0fnu`, which Triton 3.8.0 cannot type (`KeyError: 'float4_e2m1fn_x2'` at the launch, S20): pass
+`run` takes the arguments of the function it replaces, in its order and with its defaults (by position or name), and
+returns what it returns: an output passed in as that same tensor, any other allocated in the call (§6). It must write
+every output (§8), write no read-only input, and be right for every value of a scalar's range. MXFP4 and e8m0
+tensors may arrive as `torch.float4_e2m1fn_x2` / `torch.float8_e8m0fnu`, which Triton 3.8.0 cannot type (`KeyError: 'float4_e2m1fn_x2'` at the launch, S20): pass
 `.view(torch.uint8)`.
 
 A kernel may assume only what its caller guarantees (layout, alignment `data_ptr() % 16 == 0`, no aliasing, one value
@@ -304,11 +304,12 @@ def _gemm(A, B, Out, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr):
     gl.amd.cdna4.buffer_store(acc.to(gl.bfloat16), Out, out_rows[:, None] * N + out_cols[None, :],
                               mask=(out_rows < M)[:, None])
 
-def run(*, a, b, trans_b, bias, out_dtype, out):
+def run(a, b, trans_b, bias, out_dtype, out):
     m, k = a.shape
     n = b.shape[0]
     cfg = _config(m)
     _gemm[(n // cfg.block_n,)](a, b, out, M=m, N=n, K=k, num_warps=cfg.warps, waves_per_eu=2)
+    return out
 ```
 
    `version=4` is gfx950's MFMA (S38; [gluon/mfma.md](gluon/mfma.md) §1). Keep the masks: the buffer descriptor covers

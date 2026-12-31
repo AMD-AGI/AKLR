@@ -55,8 +55,8 @@ A row's label names the kernel in every table below; a name in code font is a fu
 
 The four GEMMs share the device kernel in a header (GEMM 19360's differs in the K-split fold, §5) and keep N, K,
 the m limit and the tile table in the entry file. Every entry file ends with a macro expanding `TORCH_EXTENSION_NAME` before `TORCH_LIBRARY`, then
-`m.def("run(…) -> ()", &run)`; `run` writes the tensors its signature marks `!`. All eleven take
-`at::hip::getCurrentHIPStream()`; no `run` synchronizes or reads a result back.
+`m.def("run(…) -> ()", &run)`; `run` writes the tensors its signature marks `!`; a new kernel also returns
+what its op returns (`SKILL.md` § Build and timing). All eleven take `at::hip::getCurrentHIPStream()`; no `run` synchronizes or reads a result back.
 
 | Kernel | Signature of `run` | `TORCH_CHECK`ed | Not checked | Device guard, launch | Allocated per call |
 |---|---|---|---|---|---|

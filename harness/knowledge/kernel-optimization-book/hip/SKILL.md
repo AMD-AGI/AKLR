@@ -40,7 +40,7 @@ HIP kernel; what the kernels do is in the op's index, § Kernels to start from (
 - A HIP kernel of the case pages is a `.hip` file and its headers: a torch
   extension that registers its entry as an op, `run`, with `TORCH_LIBRARY` behind a macro that expands
   `TORCH_EXTENSION_NAME` first (`#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)`); the op takes
-  the call's tensors and writes its outputs in place. On a ROCm torch with hipcc and ninja, build and load it with
+  the arguments of the function it replaces and returns what it returns; an output passed in is written in place. On a ROCm torch with hipcc and ninja, build and load it with
   `torch.utils.cpp_extension.load(name=<name>, sources=[<the .hip files>], extra_include_paths=[<their folder>],
   extra_cuda_cflags=["-O3"], is_python_module=False)` and `PYTORCH_ROCM_ARCH=gfx950` in the environment (without
   it the build targets every arch torch was built for); the op is then `torch.ops.<name>.run`.

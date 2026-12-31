@@ -9,8 +9,8 @@ does not send the pull request back.
 
 ## Bad case
 
-The FlyDSL kernel for `fused_moe@1.0` at model dim 7168, 385 experts (PR #237) ran its own code up to 70 tokens.
-Above that it imported the operator's Baseline, `fused_moe_baseline`, and called it, and its kernel file listed
+On the old main, the FlyDSL kernel for `fused_moe@1.0` at model dim 7168, 385 experts (PR #237) ran its own code up
+to 70 tokens. Above that it imported the operator's Baseline, `fused_moe_baseline`, and called it, and its kernel file listed
 workloads up to 224 tokens.
 When the baselines became classes, the import failed and the runtime could not load any kernel.
 
