@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated_at": "2026-12-27T01:55:01Z",
+ "updated_at": "2026-12-31T14:46:03Z",
  "groups": {
   "glm52-fp8/mi355x/sglang": {
    "key": "glm52-fp8/mi355x/sglang",
@@ -43,6 +43,15 @@
     "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
     "ref": "refs/heads/main",
     "event": "schedule"
+   },
+   "last_attempt": {
+    "status": "failed",
+    "error": "the sweep saved no results",
+    "run_key": "a8a82cfda3bdc14d6871292749cfec86eeb6fdc5a7c3b45edea7daa56bb0f9aa",
+    "run_id": "52544259636",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52544259636",
+    "commit": "14514717a396561ffe25042c0a2a1ebe111f1bcb",
+    "at": "2026-12-31T14:46:03Z"
    }
   },
   "dsv41flash-fp4/mi355x/sglang": {
@@ -86,6 +95,15 @@
     "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
     "ref": "refs/heads/main",
     "event": "schedule"
+   },
+   "last_attempt": {
+    "status": "failed",
+    "error": "the sweep saved no results",
+    "run_key": "8e9de3a873ffc6028ee3aa9ae83978a55a1c4cb05b498159f187c552fd664664",
+    "run_id": "52544259636",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52544259636",
+    "commit": "14514717a396561ffe25042c0a2a1ebe111f1bcb",
+    "at": "2026-12-31T14:46:03Z"
    }
   },
   "dsv4pro-fp4/mi355x/sglang": {
@@ -132,13 +150,13 @@
     "event": "schedule"
    },
    "last_attempt": {
-    "status": "partial",
-    "error": "AKLR side: RuntimeError: server exited with code -9 before ready",
-    "run_key": "a1c6f007afbad6ed6422af0b37cfe0b6a82f7b8fa45d486d8430608e0829be47",
-    "run_id": "51963050687",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
-    "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
-    "at": "2026-12-27T01:55:01Z"
+    "status": "failed",
+    "error": "the sweep saved no results",
+    "run_key": "d0d8cbc00dae4cf95c171651d0f1fa2c9da6e8d81801f3022e2bf7c7e243fbd6",
+    "run_id": "52544259636",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52544259636",
+    "commit": "14514717a396561ffe25042c0a2a1ebe111f1bcb",
+    "at": "2026-12-31T14:46:03Z"
    }
   },
   "kimik3-fp4/mi355x/vllm": {
@@ -185,13 +203,13 @@
     "event": "schedule"
    },
    "last_attempt": {
-    "status": "partial",
-    "error": "AKLR side: RuntimeError: server exited with code 1 before ready",
-    "run_key": "5a96dcc6e3b1a173c591093631d1a808b1bf66ab48408321302b5d0b92375e16",
-    "run_id": "51963050687",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
-    "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
-    "at": "2026-12-27T01:55:01Z"
+    "status": "failed",
+    "error": "the sweep saved no results",
+    "run_key": "6035a0a0ceae3ba499e98c8ea995a800ca588f15f149372d90222b8302a48d3d",
+    "run_id": "52544259636",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52544259636",
+    "commit": "14514717a396561ffe25042c0a2a1ebe111f1bcb",
+    "at": "2026-12-31T14:46:03Z"
    }
   },
   "kimik3-fp4/mi355x/sglang": {
@@ -236,6 +254,15 @@
     "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
     "ref": "refs/heads/main",
     "event": "schedule"
+   },
+   "last_attempt": {
+    "status": "failed",
+    "error": "the sweep saved no results",
+    "run_key": "3952d9666678223af953089fe71f5276a7ffd4c758b179e629782d98d40854c8",
+    "run_id": "52544259636",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52544259636",
+    "commit": "14514717a396561ffe25042c0a2a1ebe111f1bcb",
+    "at": "2026-12-31T14:46:03Z"
    }
   },
   "musespark-fp4/mi355x/vllm": {
@@ -281,13 +308,57 @@
     "event": "schedule"
    },
    "last_attempt": {
-    "status": "partial",
-    "error": "AKLR side: RuntimeError: server exited with code 1 before ready",
-    "run_key": "a0eb35af2bb9b49691201d1169c6f82ebcf1d334493d0b59f4c4b3e0be5aac7f",
-    "run_id": "51963050687",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
-    "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
-    "at": "2026-12-27T01:55:01Z"
+    "status": "failed",
+    "error": "the sweep saved no results",
+    "run_key": "590fd0a0f520eca102d3fc6fd5731d6b64252a667d743c78e9d31afac4afb88d",
+    "run_id": "52544259636",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52544259636",
+    "commit": "14514717a396561ffe25042c0a2a1ebe111f1bcb",
+    "at": "2026-12-31T14:46:03Z"
+   }
+  },
+  "kimik31pro-fp4/mi355x/sglang": {
+   "key": "kimik31pro-fp4/mi355x/sglang",
+   "model": {
+    "id": "kimik31pro-fp4",
+    "display_name": "Kimi-K3.1-Pro MXFP4",
+    "precision": "mxfp4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "sglang",
+    "aiter": "stack"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "73f2113ad75cea8da1df92ee20c210203633f8c8b9b507914accf54639a1a633",
+   "complete": false,
+   "status": "failed",
+   "baseline_tput_per_gpu": null,
+   "baseline_p90_full_response_intvty": null,
+   "aklr_tput_per_gpu": null,
+   "aklr_p90_full_response_intvty": null,
+   "tput_ratio": null,
+   "intvty_ratio": null,
+   "measured_at": null,
+   "aklr_sha": null,
+   "run_id": null,
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52544259636",
+   "error": "the sweep saved no results",
+   "gpus": 8,
+   "image": null,
+   "report": false,
+   "source": {
+    "run_id": "52544259636",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52544259636",
+    "commit": "14514717a396561ffe25042c0a2a1ebe111f1bcb",
+    "ref": "refs/heads/main",
+    "event": "schedule"
    }
   }
  }
