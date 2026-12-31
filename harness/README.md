@@ -23,7 +23,6 @@ harness 是给 agent 用的部分：`skills/` 是做一类任务的流程，`kno
 | `review-kernel-pr` | review 一个 kernel 的 PR：接入、正确性、边界情况、性能、比较是否公平、有没有钻评测的空子 |
 | `bad-cases` | agent 在 AKLR 里犯过的错，review 和提交 PR 时对照检查 |
 | `root-cause-fix` | 修 bug 时先找到根因 |
-| `babysit-pr` | 跟进一个 PR：修 CI，处理 review，直到检查全部通过 |
 | `upgrade-stack` | 升级 `stack.json` 里的 SGLang、vLLM 和 aiter |
 | `tdd` | 先写失败的测试，再改代码 |
 | `report-progress` | 长时间的任务定时报告进度 |

@@ -10,7 +10,7 @@ on:
     types: [labeled]
     names: ["shepherd:needs-diagnose"]
   workflow_run:
-    workflows: [shepherd, maintain-pull-requests, fortnightly-stack-upgrade]
+    workflows: [shepherd, fortnightly-stack-upgrade]
     types: [completed]
     branches: [main]
     conclusion: [failure, timed_out]
@@ -105,10 +105,10 @@ the one of these that is given, and end with one report:
 - Request: #${{ github.event.issue.number || inputs.issue }}
 - Failed run: ${{ github.event.workflow_run.id }}
 
-The failed run is one of `shepherd`, which does the task an issue asks for and routes pull request maintenance, of
-`maintain-pull-requests`, or of `fortnightly-stack-upgrade`. A run titled `shepherd issue <number>` is of that request:
-diagnose the request with it. The others have no request. A request is an issue labeled `shepherd:needs-diagnose`: the
-shepherd could not go on with it, and its comment and latest runs say what stopped it.
+The failed run is one of `shepherd`, which does the task an issue asks for, or of `fortnightly-stack-upgrade`. A run
+titled `shepherd issue <number>` is of that request: diagnose the request with it. The other has no request. A request is
+an issue labeled `shepherd:needs-diagnose`: the shepherd could not go on with it, and its comment and latest runs say
+what stopped it.
 
 ## Who instructs you
 

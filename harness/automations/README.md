@@ -7,9 +7,8 @@
 | 流程 | 什么时候运行 | 做什么 |
 |---|---|---|
 | `fortnightly-stack-upgrade` | 每两周的周日 0 点（北京时间）；升级 PR 的 CI 结束时；手动 | 有新的 SGLang、vLLM 或 aiter 时，改好 AKLR，开一个草稿 PR。CI 没有通过就修，修不了的交给 code owner；通过之后写上结果，请人 review |
-| `maintain-pull-requests` | 成员在升级 PR 里评论 `@aklr-shepherd`；手动 | 按评论的要求处理这个 PR：回答问题，处理 review，修 CI |
-| `shepherd` | issue 打上标签 `shepherd`；手动 | 完成 issue 里写的普通任务：回答问题，或开一个草稿 PR。它也负责把上一行的评论转给 `maintain-pull-requests` |
-| `diagnose-stops` | 上面三个流程失败时；issue 打上标签 `shepherd:needs-diagnose`；手动 | 找出原因并报告。原因在 playbook 里时，开一个草稿 PR 来修 |
+| `shepherd` | issue 打上标签 `shepherd`；手动 | 完成 issue 里写的普通任务：回答问题，或开一个草稿 PR |
+| `diagnose-stops` | 上面两个流程失败时；issue 打上标签 `shepherd:needs-diagnose`；手动 | 找出原因并报告。原因在 playbook 里时，开一个草稿 PR 来修 |
 
 `shepherd` 不做 kernel 的批量编写和优化。
 
@@ -23,7 +22,7 @@ issue 的标签表示它的状态：
 | `shepherd:needs-diagnose` | 做不下去，等 `diagnose-stops` 找原因 |
 | `shepherd:needs-owner` | 要由人来决定或处理 |
 
-GitHub 只从默认分支读取由 `schedule`、`issues`、`issue_comment` 和 `workflow_run` 触发的 workflow，所以这些流程进入默认分支 `main` 之后才运行。它们开的 PR 也都以 `main` 为目标。
+GitHub 只从默认分支读取由 `schedule`、`issues` 和 `workflow_run` 触发的 workflow，所以这些流程进入默认分支 `main` 之后才运行。它们开的 PR 也都以 `main` 为目标。
 
 ## 2 文件
 
@@ -34,7 +33,6 @@ GitHub 只从默认分支读取由 `schedule`、`issues`、`issue_comment` 和 `
 | `workflows/` | workflow 的源文件，一个流程一个。`shared/` 是几个流程共用的部分 |
 | `playbooks/` | 给 agent 的做法，运行时才读，修改后不用编译 |
 | `scripts/stack_upgrade.py` | 查找上游的新版本，判断升级 PR 进行到哪一步 |
-| `scripts/pr_maintenance.py` | 判断谁可以要求维护、哪个 PR 可以维护 |
 | `compile_workflows.sh` | 把 `workflows/` 编译成 `.github/workflows/*.lock.yml` |
 
 GitHub 运行的是编译出来的 `.lock.yml`，不要手工修改它。改了 `workflows/` 之后重新编译，两边一起提交：
@@ -54,7 +52,6 @@ bash harness/automations/shepherd/compile_workflows.sh --check   # 只检查是�
 | `SHEPHERD_LLM_API_KEY` | secret | 调用模型 |
 | `SHEPHERD_APP_ID`、`SHEPHERD_APP_PRIVATE_KEY` | variable、secret | 机器人 `aklr-shepherd[bot]` 的身份，用来开 PR 和写评论 |
 | `SHEPHERD_LLM_MODEL` | variable | `shepherd` 和 `diagnose-stops` 用的模型 |
-| `SHEPHERD_ALLOWED_USERS` | variable | 可以用 `@aklr-shepherd` 的成员，JSON 列表 |
 
 ## 4 规则
 
