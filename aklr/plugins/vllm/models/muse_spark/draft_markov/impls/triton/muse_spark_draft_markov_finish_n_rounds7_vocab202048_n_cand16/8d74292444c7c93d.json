@@ -1,0 +1,631 @@
+{
+  "schema_version": 5,
+  "name": "muse_spark_draft_markov_finish_n_rounds7_vocab202048_n_cand16",
+  "contract_id": "muse_spark_draft_markov_finish@1.0",
+  "description": "After the last Markov round: out[r] is picked[r], the tokens of the rounds before, with the token of candidates[r] in its last column; and a request with a slot s = slots[r] >= 0 stores, for every round i, cache[s, i] = x of biased[r, i], the rounds' biased logits on the whole vocabulary: x = bf16(soft_cap * tanh(float32(biased) * multiplier * (1 / soft_cap))), every step in float32 and the result rounded to the logits' dtype. The finish caches the x a round samples from, and vLLM's rejection sampler verifies each draft token against it: a round kernel and a finish kernel served together compute x by the same operations in the same order, bit for bit, which their bounds against the reference do not compare.",
+  "op_type": "draft_markov",
+  "axes": {
+    "n_reqs": {
+      "type": "var",
+      "description": "Requests drafted in this call."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Request slots: rows of temperature, seeds and cache."
+    },
+    "n_rounds": {
+      "type": "const",
+      "value": 7,
+      "description": "Draft tokens a request: the Markov rounds."
+    },
+    "vocab": {
+      "type": "const",
+      "value": 202048,
+      "description": "Vocabulary size."
+    },
+    "n_cand": {
+      "type": "const",
+      "value": 16,
+      "description": "Candidates a request: every rank's bests of one round, side by side."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "biased": {
+      "shape": [
+        "n_reqs",
+        "n_rounds",
+        "vocab"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Every round's biased logits, the ranks' columns side by side."
+    },
+    "slots": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each request's distinct slot, or -1 for a padding request."
+    },
+    "candidates": {
+      "shape": [
+        "n_reqs",
+        "n_cand",
+        2
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Of the last round, the bests of a round, every rank's side by side: (score, token as a float) pairs. A request's token of that round is the token of its first largest score, cut to an integer in [0, vocab - 1]."
+    },
+    "cache": {
+      "shape": [
+        "n_slots",
+        "n_rounds",
+        "vocab"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The draft logits kept for verification, before temperature: the rows of each request with a slot are written, every other row is left as it is."
+    },
+    "picked": {
+      "shape": [
+        "n_reqs",
+        "n_rounds"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 202047,
+        "distinct": false
+      },
+      "description": "Each request's tokens of the rounds before the last; its last column is not read."
+    },
+    "multiplier": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The output multiplier of the draft's logits."
+    },
+    "soft_cap": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The soft cap of the draft's logits."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_reqs",
+        "n_rounds"
+      ],
+      "dtype": "int64",
+      "description": "Each request's draft tokens."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_reqs": 1,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 2,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 3,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 4,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 5,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 6,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 7,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 8,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 9,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 10,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 11,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 12,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 13,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 14,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 15,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 16,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 17,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 18,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 19,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 20,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 21,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 22,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 23,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 24,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 25,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 26,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 27,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 28,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 29,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 30,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 31,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 32,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 34,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 36,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 38,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 40,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 42,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 44,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 46,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 48,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 50,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 52,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 54,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 56,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 58,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 60,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 62,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 64,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx942",
+        "hardware": "MI300X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "AKLR / GEAK",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"The finish of the Markov rounds of Muse Spark's DSpark draft, as one launch.\n\nA grid of (request, round, block of the vocabulary): a program transforms a block of the round's biased logits in\nfloat32 (``* multiplier``, then the soft cap ``cap * tanh(x * (1 / cap))``) and stores it in the request's cache row\nwhen the request has a slot. The first block's program of each (request, round) also writes the request's token of\nthat round: ``picked``'s, or in the last round the token of the first largest score among ``candidates``, cut to\nan integer in [0, vocab - 1].\n\nsource: gfx950 kernel 3c9fb66be0e23922.json of this scenario on AKLR main, optimized for MI300X by GEAK multi-level AVO\n\"\"\"\n\nimport numpy as np\nimport triton\nimport triton.language as tl\nfrom triton.language.extra import libdevice\n\n\n@triton.jit\ndef _soft_cap_bf16(biased, multiplier, cap, inv_cap):\n    x = biased.to(tl.float32) * multiplier\n    x = cap * libdevice.tanh(x * inv_cap)\n    # Round to bf16 to nearest-even by integer ops: the cast's own rounding, minus its NaN select, which a finite\n    # x (finite biased, multiplier and soft cap) never takes. Bit for bit the same bf16 for every non-NaN x.\n    u = x.to(tl.uint32, bitcast=True)\n    u = (u + 0x7FFF + ((u >> 16) & 1)) >> 16\n    return u.to(tl.uint16).to(tl.bfloat16, bitcast=True)\n\n\n@triton.jit\ndef _finish(\n    biased_ptr,\n    slots_ptr,\n    candidates_ptr,\n    cache_ptr,\n    picked_ptr,\n    out_ptr,\n    multiplier,\n    cap,\n    inv_cap,\n    V: tl.constexpr,\n    ROUNDS: tl.constexpr,\n    N_CAND: tl.constexpr,\n    N_CAND_PAD: tl.constexpr,\n    BLOCK: tl.constexpr,\n    FAST: tl.constexpr,\n):\n    row = tl.program_id(0).to(tl.int64)\n    round_idx = tl.program_id(1)\n    block = tl.program_id(2)\n    if FAST:\n        # Bandwidth-bound shapes: two half tiles, each loaded, transformed and stored on its own, so the first\n        # half's store goes out while the second half is still in tanh. Both streaming loads issue first: the\n        # inputs are always readable. Only the last vocabulary block overhangs V; every other block loads and stores\n        # unmasked, and a request without a slot (slot < 0) skips the stores by a block-uniform branch.\n        HALF: tl.constexpr = BLOCK // 2\n        src = biased_ptr + (row * ROUNDS + round_idx) * V\n        columns0 = block * BLOCK + tl.arange(0, HALF)\n        columns1 = columns0 + HALF\n        if (block + 1) * BLOCK <= V:\n            biased0 = tl.load(src + columns0, cache_modifier=\".cg\")\n            biased1 = tl.load(src + columns1, cache_modifier=\".cg\")\n            slot = tl.load(slots_ptr + row)\n            if slot >= 0:\n                dst = cache_ptr + (slot * ROUNDS + round_idx) * V\n                tl.store(dst + columns0, _soft_cap_bf16(biased0, multiplier, cap, inv_cap), cache_modifier=\".wt\")\n                tl.store(dst + columns1, _soft_cap_bf16(biased1, multiplier, cap, inv_cap), cache_modifier=\".wt\")\n        else:\n            in_vocab0 = columns0 < V\n            in_vocab1 = columns1 < V\n            biased0 = tl.load(src + columns0, mask=in_vocab0, other=0.0, cache_modifier=\".cg\")\n            biased1 = tl.load(src + columns1, mask=in_vocab1, other=0.0, cache_modifier=\".cg\")\n            slot = tl.load(slots_ptr + row)\n            if slot >= 0:\n                dst = cache_ptr + (slot * ROUNDS + round_idx) * V\n                tl.store(dst + columns0, _soft_cap_bf16(biased0, multiplier, cap, inv_cap), mask=in_vocab0,\n                         cache_modifier=\".wt\")\n                tl.store(dst + columns1, _soft_cap_bf16(biased1, multiplier, cap, inv_cap), mask=in_vocab1,\n                         cache_modifier=\".wt\")\n    else:\n        # Latency-bound shapes: one masked tile, streaming load issued first (it does not wait on the slot load).\n        columns = block * BLOCK + tl.arange(0, BLOCK)\n        in_vocab = columns < V\n        biased = tl.load(biased_ptr + (row * ROUNDS + round_idx) * V + columns, mask=in_vocab, other=0.0,\n                         cache_modifier=\".cg\")\n        slot = tl.load(slots_ptr + row)\n        tl.store(cache_ptr + (slot * ROUNDS + round_idx) * V + columns,\n                 _soft_cap_bf16(biased, multiplier, cap, inv_cap), mask=in_vocab & (slot >= 0), cache_modifier=\".wt\")\n    if block == 0:\n        if round_idx == ROUNDS - 1:\n            entries = tl.arange(0, N_CAND_PAD)\n            scores = tl.load(\n                candidates_ptr + row * (2 * N_CAND) + 2 * entries, mask=entries < N_CAND, other=float(\"-inf\")\n            )\n            _, winner = tl.max(scores, axis=0, return_indices=True)\n            token = tl.load(candidates_ptr + row * (2 * N_CAND) + 2 * winner + 1)\n            tl.store(out_ptr + row * ROUNDS + round_idx, tl.minimum(tl.maximum(token, 0.0), V - 1).to(tl.int64))\n        else:\n            tl.store(out_ptr + row * ROUNDS + round_idx, tl.load(picked_ptr + row * ROUNDS + round_idx))\n\n\ndef run(*, biased, slots, candidates, cache, picked, multiplier, soft_cap, out):\n    n_reqs, rounds, vocab = biased.shape\n    n_cand = candidates.shape[1]\n    # 1 / soft_cap as the kernel computed it, a correctly rounded float32 division, done once on the host.\n    inv_cap = float(np.float32(1.0) / np.float32(soft_cap))\n    # Shape specialization: few requests are latency-bound and want more waves per program to spread the\n    # small grid; many requests are bandwidth-bound and want more, lighter programs (2 warps) in flight per CU.\n    block = 2048\n    nw = 4 if n_reqs <= 12 else 2\n    _finish[(n_reqs, rounds, triton.cdiv(vocab, block))](\n        biased,\n        slots,\n        candidates,\n        cache,\n        picked,\n        out,\n        multiplier,\n        soft_cap,\n        inv_cap,\n        V=vocab,\n        ROUNDS=rounds,\n        N_CAND=n_cand,\n        N_CAND_PAD=triton.next_power_of_2(n_cand),\n        BLOCK=block,\n        # Unmasked half-tile store overlap pays on the bandwidth-bound 2-warp path; the latency-bound path keeps\n        # the single masked tile.\n        FAST=n_reqs > 12,\n        num_warps=nw,\n    )\n"
+      }
+    ]
+  }
+}
