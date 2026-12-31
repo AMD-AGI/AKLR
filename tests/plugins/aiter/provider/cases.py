@@ -104,6 +104,35 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # BF16 single-query decode: a native row, then one with a separate 64-value QK tail.
+    PointSpec(
+        contract_id="mla_decode_fwd_bf16@1.0",
+        axes={"batch": 2, "n_heads": 64, "qk_head_dim": 512, "n_slots": 16, "n_indices": 8, "n_offsets": 3},
+        dtypes={
+            "q": "bfloat16",
+            "kv_buffer": "bfloat16",
+            "kv_indptr": "int32",
+            "kv_indices": "int32",
+            "o": "bfloat16",
+            "lse": "float32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="mla_decode_fwd_bf16@1.0",
+        axes={"batch": 2, "n_heads": 64, "qk_head_dim": 576, "n_slots": 16, "n_indices": 9, "n_offsets": 3},
+        dtypes={
+            "q": "bfloat16",
+            "kv_buffer": "bfloat16",
+            "kv_indptr": "int32",
+            "kv_indices": "int32",
+            "o": "bfloat16",
+            "lse": "float32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's MLA verify on vLLM under decode context parallelism shrunk: 3 queries of 16 heads
     # a request, two ranks, so this rank holds two of a request's three query tokens
     PointSpec(

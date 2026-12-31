@@ -176,10 +176,13 @@ def _paged_mqa_logits(q, pool, table, weights, context):
 
 
 class MlaDecodeFwdReference(OpReference):
-    def reference(self, *, q, kv_buffer, kv_indptr, kv_indices, q_scale, kv_scale, sm_scale, **_):
-        """Each head of a request's query attends over the pool rows its kv_indices name."""
-        q = q.float() * q_scale.float().reshape(())
-        kv_scale = kv_scale.float().reshape(())
+    def reference(self, *, q, kv_buffer, kv_indptr, kv_indices, sm_scale, q_scale=None, kv_scale=None, **_):
+        """Attend over the full row, taking its first 512 values for V. Only fp8 has descales."""
+        q = q.float()
+        if q_scale is not None:
+            q = q * q_scale.float().reshape(())
+        if kv_scale is not None:
+            kv_scale = kv_scale.float().reshape(())
         pool = kv_buffer.flatten(0, 2)
         offsets = kv_indptr.long()
         lengths = offsets.diff()
@@ -193,7 +196,9 @@ class MlaDecodeFwdReference(OpReference):
         n_requests = max(1, _CHUNK_ELEMENTS // (positions.numel() * q.shape[-1]))
         for start in range(0, q.shape[0], n_requests):
             requests = slice(start, start + n_requests)
-            keys = pool[rows[requests]].float() * kv_scale
+            keys = pool[rows[requests]].float()
+            if kv_scale is not None:
+                keys = keys * kv_scale
             seen = visible[requests][:, None]
             logits = torch.einsum("rhd,rkd->rhk", q[requests], keys) * sm_scale
             logits = logits.masked_fill(~seen, -torch.inf)

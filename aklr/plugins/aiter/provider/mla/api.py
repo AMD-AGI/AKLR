@@ -9,6 +9,7 @@ from aklr.plugins.aiter.provider.mla.contract import (
     FP8_PAGED_MQA_LOGITS,
     FP8_PAGED_MQA_LOGITS_VERIFY,
     MLA_DECODE_FWD,
+    MLA_DECODE_FWD_BF16,
     MLA_DECODE_FWD_CPRR,
 )
 
@@ -17,6 +18,7 @@ __all__ = [
     "fp8_paged_mqa_logits",
     "fp8_paged_mqa_logits_verify",
     "mla_decode_fwd",
+    "mla_decode_fwd_bf16",
     "mla_decode_fwd_cprr",
 ]
 
@@ -85,6 +87,10 @@ def mla_decode_fwd(
     o=None,
     lse=None,
 ): ...
+
+
+@api(MLA_DECODE_FWD_BF16)
+def mla_decode_fwd_bf16(q, kv_buffer, kv_indptr, kv_indices, sm_scale=None, o=None, lse=None): ...
 
 
 @api(MLA_DECODE_FWD_CPRR)
