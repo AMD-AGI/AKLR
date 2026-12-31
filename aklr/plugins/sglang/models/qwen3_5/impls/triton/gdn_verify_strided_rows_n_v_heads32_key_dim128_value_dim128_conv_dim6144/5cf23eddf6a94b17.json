@@ -1,0 +1,320 @@
+{
+  "schema_version": 5,
+  "name": "gdn_verify_strided_rows_n_v_heads32_key_dim128_value_dim128_conv_dim6144",
+  "contract_id": "gdn_verify@1.0",
+  "description": "Qwen3.5 GDN speculative verify of draft chains: draft_tokens rows per request, request by request, from Q/K/V/Z and B/A projections whose rows may lie apart. A request whose cache index is -1 is padding: it reads and changes no state or buffer row, and its core output is zero. Every other request uses its distinct slot and its distinct inter_indices row r. Its convolution window is the slot's three-token history followed by its rows' Q/K/V channels; draft token t convolves window positions t..t+3 with width four, each tap's product rounded to BF16 and the four summed in FP32, oldest first, and its SiLU is rounded to BF16. inter_conv[r] becomes window positions 1..6, and conv_state's slot the last three draft tokens' channels. Q and K are L2-normalized in FP32 and Q multiplied by scale. Starting from the slot's delta_state in FP32, which does not change, each draft token applies the gated delta rule with FP32 beta=sigmoid(b) and decay exp(-exp(a_log) softplus(a + dt_bias)) in [value,key] order, keeping the state in FP32 across the chain; inter_ssm[r, t] is the state after token t in inter_ssm's dtype, and the core output is rounded to BF16. Other inter_ssm steps and rows are left alone. The core is gated RMS-normalized with norm_weight and SiLU of the row's Z, then rounded to BF16. Unindexed state slots and all other inputs are preserved.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_sequences": {
+      "type": "var",
+      "description": "Verified requests, padding requests included."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Draft tokens of all requests, request by request."
+    },
+    "n_inter_rows": {
+      "type": "var",
+      "description": "Rows of the per-request intermediate buffers."
+    },
+    "inter_steps": {
+      "type": "var",
+      "description": "Steps each intermediate state row holds."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Allocated state slots."
+    },
+    "n_v_heads": {
+      "type": "const",
+      "value": 32,
+      "description": "Value heads on this rank."
+    },
+    "key_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Key head width."
+    },
+    "value_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "FP8 group and value-head width."
+    },
+    "conv_dim": {
+      "type": "const",
+      "value": 6144,
+      "description": "Convolution channels."
+    },
+    "value_width": {
+      "type": "const",
+      "value": 4096,
+      "description": "Total value width."
+    },
+    "n_k_heads": {
+      "type": "const",
+      "value": 8,
+      "description": "Key heads on this rank."
+    },
+    "projection_dim": {
+      "type": "const",
+      "value": 10240,
+      "description": "Q/K/V/Z projection width."
+    },
+    "gate_dim": {
+      "type": "const",
+      "value": 64,
+      "description": "B/A projection width."
+    }
+  },
+  "attrs": {
+    "draft_tokens": 4
+  },
+  "inputs": {
+    "projected_qkvz": {
+      "shape": [
+        "n_tokens",
+        "projection_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous Q, K, V, Z columns."
+    },
+    "projected_ba": {
+      "shape": [
+        "n_tokens",
+        "gate_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous B then A columns."
+    },
+    "conv_state": {
+      "shape": [
+        "n_slots",
+        "conv_dim",
+        3
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live three-token convolution histories."
+    },
+    "delta_state": {
+      "shape": [
+        "n_slots",
+        "n_v_heads",
+        "value_dim",
+        "key_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Recurrent matrices before the draft tokens, value dimension first."
+    },
+    "cache_indices": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each request's distinct state slot, or -1 for a padding request."
+    },
+    "inter_indices": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_inter_rows - 1",
+        "distinct": true
+      },
+      "description": "Each request's distinct row of the intermediate buffers."
+    },
+    "inter_ssm": {
+      "shape": [
+        "n_inter_rows",
+        "inter_steps",
+        "n_v_heads",
+        "value_dim",
+        "key_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Recurrent matrix after each draft token, value dimension first."
+    },
+    "inter_conv": {
+      "shape": [
+        "n_inter_rows",
+        "conv_dim",
+        6
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Convolution inputs from the history's second token through the last draft token."
+    },
+    "conv_weight": {
+      "shape": [
+        "conv_dim",
+        4
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Four causal convolution taps."
+    },
+    "a_log": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Log decay magnitude."
+    },
+    "dt_bias": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate bias."
+    },
+    "norm_weight": {
+      "shape": [
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gated RMSNorm weights."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Query scale."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Gated RMSNorm epsilon."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "n_v_heads",
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Gated normalized BF16 values."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_sequences": 12,
+        "n_tokens": 48,
+        "n_inter_rows": 65,
+        "inter_steps": 4,
+        "n_slots": 456
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_sequences": 14,
+        "n_tokens": 56,
+        "n_inter_rows": 65,
+        "inter_steps": 4,
+        "n_slots": 456
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_sequences": 16,
+        "n_tokens": 64,
+        "n_inter_rows": 65,
+        "inter_steps": 4,
+        "n_slots": 456
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "projected_qkvz": {
+            "kind": "strided_rows"
+          },
+          "projected_ba": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "projection_storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx942",
+        "hardware": "MI300X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "AKLR / GEAK",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Qwen3.5 GDN speculative verify of draft chains (4 tokens a request) for MI300X (gfx942), two launches.\n\nLaunch 1, one program per (request, value head), walking the head's value-row tiles in turn (the next tile's state\nprefetched under the current tile's steps): the request's causal conv window [history; x0..x3] with SiLU (BF16), the key\nhead's q/k L2 norms, the gates, then the four-step delta rule on an FP32 state held in registers. The prologue computes\n[token, channel] conv outputs (the v channels one draft token a lane, the q/k channels all four tokens of a channel in\none lane), both L2 norms of all four tokens in one reduction and the four steps' gates once, one step a lane. After each\nstep the state goes to the intermediate buffer rounded to BF16 (this source is for BF16 state only) and the BF16 core to\nscratch. The deduplicated conv window is written once per channel and the output gate silu(z) to scratch. Padding\nrequests (slot -1) touch no state and give a zero core. Launch 2: per row, the gated RMSNorm of every head and the\noutput tail; per (request, channel block), the conv history roll, after every launch-1 reader of the old history.\n\nsource: gfx950 kernel 0f432904d01b3735.json of this scenario on AKLR main, optimized for MI300X by GEAK multi-level AVO\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\nSTEPS = 4\n\n\n@gluon.jit\ndef _rne_bits(x):\n    \"\"\"FP32 bits rounded to nearest-even at bit 16 (BF16 in the high half). Bit-identical to the FP32 -> BF16\n    cast for every finite, infinite and canonical-NaN value, without the per-element NaN test and select\n    gfx942's software cast spends.\"\"\"\n    u = x.to(gl.uint32, bitcast=True)\n    return u + (((u >> 16) & 1) + 0x7FFF)\n\n\n@gluon.jit\ndef _to_bf16(x):\n    return (_rne_bits(x) >> 16).to(gl.uint16).to(gl.bfloat16, bitcast=True)\n\n\n@gluon.jit\ndef _round_bf16(x):\n    \"\"\"FP32 holding x rounded to BF16.\"\"\"\n    return (_rne_bits(x) & 0xFFFF0000).to(gl.float32, bitcast=True)\n\n\n@gluon.jit\ndef _bf16_product(a, b):\n    return _round_bf16(a.to(gl.float32) * b.to(gl.float32))\n\n\n@gluon.jit\ndef _silu_bf16(acc):\n    return _round_bf16(acc / (1.0 + gl.exp(-acc)))\n\n\n@gluon.jit\ndef _tap(hb, xr, stride, p):\n    \"\"\"Window position p of a channel: history tap p below 3, else draft token p - 3.\"\"\"\n    hv = gl.load(hb + p, mask=p < 3, other=0.0)\n    xv = gl.load(xr + (p - 3) * stride, mask=p >= 3, other=0.0)\n    return gl.where(p < 3, hv, xv)\n\n\n@gluon.jit\ndef _gates(a, b, alog, bias):\n    \"\"\"exp(g) and beta of one step: g = -exp(A_log) softplus(a + dt_bias), beta = sigmoid(b), in FP32.\"\"\"\n    x = a.to(gl.float32) + bias\n    softplus = gl.where(x <= 20.0, gl.log(1.0 + gl.exp(x)), x)\n    g = -gl.exp(alog) * softplus\n    return gl.exp(g), 1.0 / (1.0 + gl.exp(-b.to(gl.float32)))\n\n\n@gluon.jit\ndef _pick(x, i, t: gl.constexpr):\n    \"\"\"Element t of the small vector x (exact: one nonzero term).\"\"\"\n    return gl.sum(gl.where(i == t, x, 0.0), 0)\n\n\n@gluon.jit\ndef _step(h, q, k, v, decay, beta):\n    \"\"\"One delta-rule step on the FP32 state h [BV, K].\"\"\"\n    h = h * decay\n    v = v - gl.sum(h * k[None, :], 1)\n    v = v * beta\n    h = h + v[:, None] * k[None, :]\n    o = gl.sum(h * q[None, :], 1)\n    return h, o\n\n\n@gluon.jit\ndef _conv_recur(\n    QKVZ, BA, Hist, State, Inter, InterConv, CacheIdx, InterIdx, Weight, ALog, DTBias, Core, Gate,\n    scale, qkvz_stride, ba_stride, inter_row_stride,\n    KH: gl.constexpr, VH: gl.constexpr, DK: gl.constexpr, STEPS: gl.constexpr, BV: gl.constexpr,\n    W: gl.constexpr, TPP: gl.constexpr,\n):\n    gl.static_assert(STEPS == 4)\n    gl.static_assert(BV % (8 * W) == 0)\n    NT: gl.constexpr = DK // BV\n    gl.static_assert(NT % TPP == 0)\n    NG: gl.constexpr = NT // TPP\n    C: gl.constexpr = 2 * KH * DK + VH * DK\n    pid = gl.program_id(0)\n    tg = pid % NG\n    head = (pid // NG) % VH\n    req = pid // (NG * VH)\n    khead = head // (VH // KH)\n    # 8 keys a lane twice (16-byte BF16 accesses, 128 B a row an instruction), 8 lanes a row: S k, S q reduce in a wave\n    layout: gl.constexpr = gl.BlockedLayout([BV // (8 * W), 8], [8, 8], [W, 1], [1, 0])\n    rv = tg * (TPP * BV) + gl.arange(0, BV, gl.SliceLayout(1, layout))\n    ck = gl.arange(0, DK, gl.SliceLayout(0, layout))\n    token0 = req * STEPS\n    slot = gl.load(CacheIdx + req)\n    if slot >= 0:\n        # every global load first: the stores below may alias them as far as the compiler knows\n        row = gl.load(InterIdx + req)\n        sbase = State + (slot.to(gl.int64) * VH + head) * (DK * DK)\n        offs = rv[:, None] * DK + ck[None, :]\n        h = gl.amd.cdna4.buffer_load(sbase, offs, cache=\".cg\").to(gl.float32)\n        alog = gl.load(ALog + head)\n        bias = gl.load(DTBias + head).to(gl.float32)\n        bar = BA + token0.to(gl.int64) * ba_stride + head\n        # the four steps' gates once, one step a lane, then broadcast\n        gvl: gl.constexpr = gl.BlockedLayout([1], [64], [W], [0])\n        ts = gl.arange(0, STEPS, gvl)\n        bv = gl.load(bar + ts * ba_stride)\n        av = gl.load(bar + ts * ba_stride + VH)\n        # the key head's [token, q|k, channel] conv outputs: all four tokens of a channel in one lane\n        gl.static_assert(W % 2 == 0)\n        QKW: gl.constexpr = max(DK // (32 * W), 1)\n        cl: gl.constexpr = gl.BlockedLayout([STEPS, 1, QKW], [1, 1, 64], [1, 2, W // 2], [2, 1, 0])\n        tq = gl.arange(0, STEPS, gl.SliceLayout(1, gl.SliceLayout(2, cl)))[:, None, None]\n        hq = gl.arange(0, 2, gl.SliceLayout(0, gl.SliceLayout(2, cl)))[None, :, None]\n        jq = gl.arange(0, DK, gl.SliceLayout(0, gl.SliceLayout(1, cl)))[None, None, :]\n        cqk = hq * (KH * DK) + khead * DK + jq\n        hbq = Hist + slot.to(gl.int64) * (C * 3) + cqk * 3\n        xrq = QKVZ + token0.to(gl.int64) * qkvz_stride + cqk\n        qt0 = _tap(hbq, xrq, qkvz_stride, tq)\n        qt1 = _tap(hbq, xrq, qkvz_stride, tq + 1)\n        qt2 = _tap(hbq, xrq, qkvz_stride, tq + 2)\n        qt3 = _tap(hbq, xrq, qkvz_stride, tq + 3)\n        wq0 = gl.load(Weight + cqk * 4)\n        wq1 = gl.load(Weight + cqk * 4 + 1)\n        wq2 = gl.load(Weight + cqk * 4 + 2)\n        wq3 = gl.load(Weight + cqk * 4 + 3)\n        # the first tile's v channels and output gate as [token, channel]: one draft token a lane\n        VW: gl.constexpr = max(BV // 64, 1)\n        vl2: gl.constexpr = gl.BlockedLayout([1, VW], [1, 64], [W, 1], [1, 0])\n        tt = gl.arange(0, STEPS, gl.SliceLayout(1, vl2))[:, None]\n        cv0 = tg * (TPP * BV) + gl.arange(0, BV, gl.SliceLayout(0, vl2))[None, :]\n        cvb = 2 * KH * DK + head * DK + cv0\n        hbv = Hist + slot.to(gl.int64) * (C * 3) + cvb * 3\n        xrv = QKVZ + token0.to(gl.int64) * qkvz_stride + cvb\n        vt0 = _tap(hbv, xrv, qkvz_stride, tt)\n        vt1 = _tap(hbv, xrv, qkvz_stride, tt + 1)\n        vt2 = _tap(hbv, xrv, qkvz_stride, tt + 2)\n        vt3 = _tap(hbv, xrv, qkvz_stride, tt + 3)\n        wvt0 = gl.load(Weight + cvb * 4)\n        wvt1 = gl.load(Weight + cvb * 4 + 1)\n        wvt2 = gl.load(Weight + cvb * 4 + 2)\n        wvt3 = gl.load(Weight + cvb * 4 + 3)\n        zb = QKVZ + (token0 + tt).to(gl.int64) * qkvz_stride + C + head * DK + cv0\n        zv = gl.load(zb)\n        dv, ev = _gates(av, bv, alog, bias)\n        # publish q, k and v through LDS in the state's slice layouts\n        sl: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [0])\n        oq = _silu_bf16(_bf16_product(qt0, wq0) + _bf16_product(qt1, wq1)\n                        + _bf16_product(qt2, wq2) + _bf16_product(qt3, wq3))\n        # q and k L2 norms of all four tokens in one reduction; q then times scale\n        rn = 1.0 / gl.sqrt(gl.sum(oq * oq, 2) + 1e-6)\n        nq = oq * rn[:, :, None]\n        nq = gl.where(hq == 0, nq * scale, nq)\n        qk_s = gl.allocate_shared_memory(gl.float32, (2 * STEPS * DK,), sl)\n        sl3: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [2, 1, 0])\n        qk_s._reinterpret(gl.float32, [STEPS, 2, DK], sl3).store(nq)\n        sl2: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n        # deduplicated conv window: one writer per key head for q/k, each head for its v channels\n        if ((head % (VH // KH)) == 0) & (tg == 0):\n            iqb = InterConv + row.to(gl.int64) * (C * 6) + cqk * 6\n            gl.store(iqb + 2 + tq, qt3)\n            gl.store(iqb + 0 * tq, qt1, mask=tq == 0)\n            gl.store(iqb + 1 + 0 * tq, qt2, mask=tq == 0)\n        qsl: gl.constexpr = gl.SliceLayout(0, layout)\n        vsl: gl.constexpr = gl.SliceLayout(1, layout)\n        ibase = Inter + row.to(gl.int64) * inter_row_stride + head * (DK * DK)\n        STEP: gl.constexpr = VH * DK * DK\n        cbase = Core + (token0.to(gl.int64) * VH + head) * DK + rv\n        gbase = Gate + ((token0 + tt).to(gl.int64) * VH + head) * DK + cv0\n        icb = InterConv + row.to(gl.int64) * (C * 6) + cvb * 6\n        decays = (_pick(dv, ts, 0), _pick(dv, ts, 1), _pick(dv, ts, 2), _pick(dv, ts, 3))\n        betas = (_pick(ev, ts, 0), _pick(ev, ts, 1), _pick(ev, ts, 2), _pick(ev, ts, 3))\n        # TPP value-row tiles one after another: the q/k prologue above is shared by all of them\n        for tile in gl.static_range(TPP):\n            if tile > 0:\n                h = hn.to(gl.float32)\n                vt0 = vn0\n                vt1 = vn1\n                vt2 = vn2\n                vt3 = vn3\n                wvt0 = wn0\n                wvt1 = wn1\n                wvt2 = wn2\n                wvt3 = wn3\n                zv = zn\n            if tile + 1 < TPP:\n                # the next tile's state and v window in flight under this tile's steps\n                nx: gl.constexpr = tile + 1\n                hn = gl.amd.cdna4.buffer_load(sbase, offs + nx * (BV * DK), cache=\".cg\")\n                vn0 = _tap(hbv + nx * (BV * 3), xrv + nx * BV, qkvz_stride, tt)\n                vn1 = _tap(hbv + nx * (BV * 3), xrv + nx * BV, qkvz_stride, tt + 1)\n                vn2 = _tap(hbv + nx * (BV * 3), xrv + nx * BV, qkvz_stride, tt + 2)\n                vn3 = _tap(hbv + nx * (BV * 3), xrv + nx * BV, qkvz_stride, tt + 3)\n                wn0 = gl.load(Weight + (cvb + nx * BV) * 4)\n                wn1 = gl.load(Weight + (cvb + nx * BV) * 4 + 1)\n                wn2 = gl.load(Weight + (cvb + nx * BV) * 4 + 2)\n                wn3 = gl.load(Weight + (cvb + nx * BV) * 4 + 3)\n                zn = gl.load(zb + nx * BV)\n            pv = _silu_bf16(_bf16_product(vt0, wvt0) + _bf16_product(vt1, wvt1)\n                            + _bf16_product(vt2, wvt2) + _bf16_product(vt3, wvt3))\n            v_s = gl.allocate_shared_memory(gl.float32, (STEPS * BV,), sl)\n            v_s._reinterpret(gl.float32, [STEPS, BV], sl2).store(pv)\n            # InterConv[row, c, :] = [h1, h2, x0, x1, x2, x3]: token t's lane writes x_t, token 0's also h1, h2\n            ivb = icb + tile * (BV * 6)\n            gl.store(ivb + 2 + tt, vt3)\n            gl.store(ivb + 0 * tt, vt1, mask=tt == 0)\n            gl.store(ivb + 1 + 0 * tt, vt2, mask=tt == 0)\n            for t in gl.static_range(STEPS):\n                q = qk_s.slice(2 * t * DK, DK).load(qsl)\n                k = qk_s.slice(2 * t * DK + DK, DK).load(qsl)\n                v = v_s.slice(t * BV, BV).load(vsl)\n                h, o = _step(h, q, k, v, decays[t], betas[t])\n                gl.store(cbase + tile * BV + t * VH * DK, _to_bf16(o))\n                gl.amd.cdna4.buffer_store(_to_bf16(h), ibase + t * STEP + tile * (BV * DK), offs, cache=\".wt\")\n            z = zv.to(gl.float32)\n            gl.store(gbase + tile * BV, z * (1.0 / (1.0 + gl.exp(-z))))\n    else:\n        zero = gl.full((BV,), 0, gl.bfloat16, gl.SliceLayout(1, layout))\n        coff = (token0.to(gl.int64) * VH + head) * DK + rv\n        for tile in gl.static_range(TPP):\n            for t in gl.static_range(STEPS):\n                gl.store(Core + coff + tile * BV + t * VH * DK, zero)\n                gl.store(Gate + coff + tile * BV + t * VH * DK, zero.to(gl.float32))\n\n\n@gluon.jit\ndef _finish(\n    QKVZ, Hist, CacheIdx, Core, Gate, NormW, Out, Scales, eps, qkvz_stride, M,\n    KH: gl.constexpr, VH: gl.constexpr, DK: gl.constexpr, STEPS: gl.constexpr,\n    TAIL: gl.constexpr, CB: gl.constexpr, W: gl.constexpr,\n):\n    \"\"\"Programs [0, M): a row's gated RMSNorm and tail (0 per-head FP8, 1 per-row FP8, 2 BF16);\n    the rest: one (request, CB channels) history roll each.\"\"\"\n    C: gl.constexpr = 2 * KH * DK + VH * DK\n    pid = gl.program_id(0)\n    if pid < M:\n        token = pid\n        layout: gl.constexpr = gl.BlockedLayout([1, 2], [1, 64], [W, 1], [1, 0])\n        hh = gl.arange(0, VH, gl.SliceLayout(1, layout))\n        cc = gl.arange(0, DK, gl.SliceLayout(0, layout))\n        offs = hh[:, None] * DK + cc[None, :]\n        core = gl.load(Core + token.to(gl.int64) * (VH * DK) + offs).to(gl.float32)\n        gate = gl.load(Gate + token.to(gl.int64) * (VH * DK) + offs)\n        w = gl.load(NormW + cc).to(gl.float32)\n        var = gl.sum(core * core, 1) / DK\n        rstd = gl.rsqrt(var + eps)\n        y = core * rstd[:, None]\n        y = y * w[None, :]\n        y = y * gate\n        ob = token.to(gl.int64) * (VH * DK)\n        if TAIL == 2:\n            gl.store(Out + ob + offs, _to_bf16(y))\n        elif TAIL == 1:\n            y = y.to(gl.bfloat16).to(gl.float32)\n            s = gl.maximum(gl.max(gl.max(gl.abs(y), 1), 0), 1e-10) / 448.0\n            qv = gl.minimum(gl.maximum(y * (1.0 / s), -448.0), 448.0)\n            gl.store(Out + ob + offs, qv.to(Out.dtype.element_ty))\n            gl.store(Scales + token, s)\n        else:\n            y = y.to(gl.bfloat16).to(gl.float32)\n            mag = gl.where(y == y, gl.abs(y), 0.0)\n            gs = gl.maximum(gl.max(mag, 1), 1e-10) * (1.0 / 448.0)\n            inv = 1.0 / gs\n            qv = gl.minimum(gl.maximum(y * inv[:, None], -448.0), 448.0)\n            gl.store(Out + ob + offs, qv.to(Out.dtype.element_ty))\n            gl.store(Scales + token.to(gl.int64) * VH + hh, gs)\n    else:\n        NCB: gl.constexpr = C // CB\n        rest = pid - M\n        req = rest // NCB\n        cb = rest % NCB\n        slot = gl.load(CacheIdx + req)\n        if slot >= 0:\n            rl: gl.constexpr = gl.BlockedLayout([1, 4], [64, 1], [W, 1], [1, 0])\n            c = cb * CB + gl.arange(0, CB, gl.SliceLayout(1, rl))\n            tap = gl.arange(0, 4, gl.SliceLayout(0, rl))\n            xr = QKVZ + (req * STEPS).to(gl.int64) * qkvz_stride + c\n            x1 = gl.load(xr + qkvz_stride)\n            x2 = gl.load(xr + 2 * qkvz_stride)\n            x3 = gl.load(xr + 3 * qkvz_stride)\n            new = gl.where(tap[None, :] == 0, x1[:, None], gl.where(tap[None, :] == 1, x2[:, None], x3[:, None]))\n            hb = Hist + slot.to(gl.int64) * (C * 3)\n            gl.store(hb + c[:, None] * 3 + tap[None, :], new, tap[None, :] < 3)\n\n\ndef gdn_verify(\n    projected_qkvz, projected_ba, conv_state, delta_state, cache_indices, inter_indices, inter_ssm, inter_conv,\n    conv_weight, a_log, dt_bias, norm_weight, scale, eps, tail, out, scales,\n):\n    \"\"\"tail 0: out [M, VH*128] E4M3FN, scales [M, VH]; 1: out as 0, scales [M, 1]; 2: out [M, VH, 128] BF16.\"\"\"\n    rows = projected_qkvz.shape[0]\n    requests = cache_indices.shape[0]\n    _, heads, value_dim, key_dim = delta_state.shape\n    channels = conv_state.shape[1]\n    key_heads = (channels - heads * key_dim) // (2 * key_dim)\n    device = projected_qkvz.device\n    # value rows a register tile; one program walks all of a (request, head)'s tiles, sharing its q/k prologue\n    # and prefetching the next tile's state under the current tile's steps\n    tile = 64\n    tpp = value_dim // tile\n    core = torch.empty((rows, heads, value_dim), device=device, dtype=torch.bfloat16)\n    gate = torch.empty((rows, heads, value_dim), device=device, dtype=torch.float32)\n    _conv_recur[(requests * heads * (value_dim // tile) // tpp,)](\n        projected_qkvz, projected_ba, conv_state, delta_state, inter_ssm, inter_conv, cache_indices,\n        inter_indices, conv_weight, a_log, dt_bias, core, gate,\n        scale, projected_qkvz.stride(0), projected_ba.stride(0), inter_ssm.stride(0),\n        key_heads, heads, key_dim, STEPS, tile, 4, tpp, num_warps=4,\n    )\n    block = 512\n    _finish[(rows + requests * (channels // block),)](\n        projected_qkvz, conv_state, cache_indices, core, gate, norm_weight, out, core if scales is None else scales,\n        eps, projected_qkvz.stride(0), rows,\n        key_heads, heads, key_dim, STEPS, tail, block, 8, num_warps=8,\n    )\n\n\ndef run(\n    *, projected_qkvz, projected_ba, conv_state, delta_state, cache_indices, inter_indices, inter_ssm, inter_conv,\n    conv_weight, a_log, dt_bias, norm_weight, scale, eps, draft_tokens, projection_storage, normalized,\n):\n    gdn_verify(\n        projected_qkvz, projected_ba, conv_state, delta_state, cache_indices, inter_indices, inter_ssm, inter_conv,\n        conv_weight, a_log, dt_bias, norm_weight, scale, eps, 2, normalized, None,\n    )\n"
+      }
+    ]
+  }
+}
