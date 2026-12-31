@@ -12,13 +12,16 @@ engine:
 max-daily-ai-credits: -1
 
 pre-steps:
-  # ci's jobs run in containers as root on the same machines, and only root can delete what they leave. The image is one gh-aw pulls anyway
-  - name: Start from an empty workspace
+  # ci's jobs run in containers as root on the same machines, and only root can delete what they leave. A gh-aw job leaves
+  # its folders too, and where aw-prompts is left, gh-aw copies the next prompt into it, not over it. The image is one
+  # gh-aw pulls anyway
+  - name: Start without what earlier jobs left
     run: |
       [[ "$GITHUB_WORKSPACE" == "$RUNNER_WORKSPACE"/* ]] || { echo "::error::unexpected workspace $GITHUB_WORKSPACE"; exit 1; }
-      docker run --rm --network none --user 0 --entrypoint find -v "$GITHUB_WORKSPACE:/workspace" \
+      docker run --rm --network none --user 0 --entrypoint sh \
+        -v "$GITHUB_WORKSPACE:/workspace" -v "$RUNNER_TEMP/gh-aw:/gh-aw" \
         ghcr.io/github/gh-aw-firewall/squid:0.30.2@sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f \
-        /workspace -mindepth 1 -delete
+        -c 'find /workspace -mindepth 1 -delete && cd /gh-aw && rm -rf agent aw-prompts home sandbox'
   # aklr-cpu has none, and gh-aw installs its sandbox with it
   - name: Install gh
     env:
@@ -48,13 +51,16 @@ jobs:
   detection:
     timeout-minutes: 20
     pre-steps:
-      # ci's jobs run in containers as root on the same machines, and only root can delete what they leave. The image is one gh-aw pulls anyway
-      - name: Start from an empty workspace
+      # ci's jobs run in containers as root on the same machines, and only root can delete what they leave. A gh-aw job leaves
+      # its folders too, and where aw-prompts is left, gh-aw copies the next prompt into it, not over it. The image is one
+      # gh-aw pulls anyway
+      - name: Start without what earlier jobs left
         run: |
           [[ "$GITHUB_WORKSPACE" == "$RUNNER_WORKSPACE"/* ]] || { echo "::error::unexpected workspace $GITHUB_WORKSPACE"; exit 1; }
-          docker run --rm --network none --user 0 --entrypoint find -v "$GITHUB_WORKSPACE:/workspace" \
+          docker run --rm --network none --user 0 --entrypoint sh \
+            -v "$GITHUB_WORKSPACE:/workspace" -v "$RUNNER_TEMP/gh-aw:/gh-aw" \
             ghcr.io/github/gh-aw-firewall/squid:0.30.2@sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f \
-            /workspace -mindepth 1 -delete
+            -c 'find /workspace -mindepth 1 -delete && cd /gh-aw && rm -rf agent aw-prompts home sandbox'
       # aklr-cpu has none, and gh-aw installs its sandbox with it
       - name: Install gh
         env:

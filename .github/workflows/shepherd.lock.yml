@@ -620,8 +620,8 @@ jobs:
         run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
       - name: Check OTLP telemetry configuration
         run: bash "${RUNNER_TEMP}/gh-aw/actions/check_otlp_default_credentials.sh"
-      - name: Start from an empty workspace
-        run: "[[ \"$GITHUB_WORKSPACE\" == \"$RUNNER_WORKSPACE\"/* ]] || { echo \"::error::unexpected workspace $GITHUB_WORKSPACE\"; exit 1; }\ndocker run --rm --network none --user 0 --entrypoint find -v \"$GITHUB_WORKSPACE:/workspace\" \\\n  ghcr.io/github/gh-aw-firewall/squid:0.30.2@sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f \\\n  /workspace -mindepth 1 -delete\n"
+      - name: Start without what earlier jobs left
+        run: "[[ \"$GITHUB_WORKSPACE\" == \"$RUNNER_WORKSPACE\"/* ]] || { echo \"::error::unexpected workspace $GITHUB_WORKSPACE\"; exit 1; }\ndocker run --rm --network none --user 0 --entrypoint sh \\\n  -v \"$GITHUB_WORKSPACE:/workspace\" -v \"$RUNNER_TEMP/gh-aw:/gh-aw\" \\\n  ghcr.io/github/gh-aw-firewall/squid:0.30.2@sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f \\\n  -c 'find /workspace -mindepth 1 -delete && cd /gh-aw && rm -rf agent aw-prompts home sandbox'\n"
       - name: Install gh
         env:
           SHA256: "ca6e7641214fbd0e21429cec4b64a7ba626fd946d8f9d6d191467545b092015e"
@@ -2122,12 +2122,13 @@ jobs:
           job-name: ${{ github.job }}
           trace-id: ${{ needs.activation.outputs.setup-trace-id }}
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
-      - name: Start from an empty workspace
+      - name: Start without what earlier jobs left
         run: |
           [[ "$GITHUB_WORKSPACE" == "$RUNNER_WORKSPACE"/* ]] || { echo "::error::unexpected workspace $GITHUB_WORKSPACE"; exit 1; }
-          docker run --rm --network none --user 0 --entrypoint find -v "$GITHUB_WORKSPACE:/workspace" \
+          docker run --rm --network none --user 0 --entrypoint sh \
+            -v "$GITHUB_WORKSPACE:/workspace" -v "$RUNNER_TEMP/gh-aw:/gh-aw" \
             ghcr.io/github/gh-aw-firewall/squid:0.30.2@sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f \
-            /workspace -mindepth 1 -delete
+            -c 'find /workspace -mindepth 1 -delete && cd /gh-aw && rm -rf agent aw-prompts home sandbox'
       - name: Install gh
         env:
           SHA256: "ca6e7641214fbd0e21429cec4b64a7ba626fd946d8f9d6d191467545b092015e"
