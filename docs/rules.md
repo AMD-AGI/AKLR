@@ -175,7 +175,7 @@
 |---|---|---|
 | `aiter` | 只能接管 aiter 支持接管的函数。名字、版本号和参数与 aiter 的相同 | [README](../aklr/plugins/aiter/README.md) 第 3 节 |
 | `sglang/kernels` | 只接管名字不以下划线开头的函数。参数的名字、顺序和默认值与它相同。目录的位置与 SGLang 的源文件对应 | [README](../aklr/plugins/sglang/kernels/README.md) 第 3 节 |
-| `sglang/layers` | 子类只继承被接管的那个类，只重写它已有的方法 | [README](../aklr/plugins/sglang/layers/README.md) 第 3 节 |
+| `sglang/layers` | 子类只继承被接管的那个类，只重写它已有的方法；重写的方法由 kernel 整个算完 | [README](../aklr/plugins/sglang/layers/README.md) 第 3 节 |
 | `sglang/models` | 新增模型，或者在模型里新增一块计算，先提 issue，同意后再写。整个模型要比 SGLang 快 | [README](../aklr/plugins/sglang/models/README.md) 第 2、3 节 |
 | `sglang/monokernels` | 一个声明只支持对照过的 SGLang 版本。kernel 只通过 `choose_kernels` 来选，缺少时报错退出。等待别的卡最多 60 秒 | [README](../aklr/plugins/sglang/monokernels/README.md) 第 3 节 |
 | `vllm/custom_ops` | 子类只继承被接管的那个类。重写的方法里只调用 `dispatcher`，不加别的代码 | [README](../aklr/plugins/vllm/custom_ops/README.md) 第 3 节 |

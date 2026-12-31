@@ -705,6 +705,45 @@ def test_an_engine_a_file_loads_through_a_call_is_found(code):
     assert sources.check_lazy_engine_imports({INITIALIZER: code})
 
 
+LAYER = PLUGINS / "sglang/layers/attention/linear/demo/layer.py"
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import triton",
+        "from aiter.ops import kernel",
+        "from aklr.core.kernel import build",
+        "def forward(self, x):\n    from sglang.kernels.ops.demo import kernel",
+        "import sglang.srt.demo as demo\ndef mine(): ...\ndemo.load = mine",
+        "from sglang.srt.demo import Runner\nRunner.load = wrap(Runner.load)",
+        "setattr(runner, 'load', mine)",
+    ],
+)
+def test_a_layer_file_takes_kernels_by_the_dispatcher_alone_and_replaces_nothing(code):
+    (error,) = sources.check_layers({LAYER: code})
+    assert "layers/README.md" in error
+
+
+@pytest.mark.parametrize(
+    ("file", "code"),
+    [
+        (
+            "layer.py",
+            "from aklr.core.runtime import dispatcher, select\nfrom sglang.srt.layers.demo import Demo",
+        ),
+        (
+            "layer.py",
+            "class A(B):\n    def __init__(self):\n        self._dispatch = dispatcher(operator.A, f)",
+        ),
+        ("layer.py", "output.length = tokens"),
+        ("baseline.py", "from sglang.kernels.ops.demo import kernel"),
+    ],
+)
+def test_what_a_layers_files_may_do_is_no_finding(file, code):
+    assert not sources.check_layers({LAYER.with_name(file): code})
+
+
 MONO = PLUGINS / "sglang/monokernels/demo"
 MONO_DECL = (
     '"""Demo."""\nfrom aklr.plugins.sglang.monokernels import sgl_monokernel\n'

@@ -62,7 +62,7 @@ aklr/plugins/sglang/kernels/attention/dsa/triton_sparse_mla/impls/gfx950/832a714
 |---|---|---|---|
 | `aiter/` | 算子目录 | `operator.py`，`@aiter_op` | 目录对应 aiter 的源文件，见 [aiter/README.md](aiter/README.md) 第 3 节 |
 | `sglang/kernels/` | 算子目录 | `operator.py`，`@sgl_kernel` | 目录对应 SGLang 的源文件，见 [sglang/kernels/README.md](sglang/kernels/README.md) 第 3 节 |
-| `sglang/layers/` | 算子目录 | `layer.py`，`@sgl_layer` | 默认 |
+| `sglang/layers/` | 算子目录 | `layer.py`，`@sgl_layer` | 目录对应 SGLang 的源文件，见 [sglang/layers/README.md](sglang/layers/README.md) 第 3 节 |
 | `sglang/models/` | 模型目录 | `model.py`，`@sgl_model` | 默认 |
 | `sglang/monokernels/` | 模型目录 | `__init__.py`，`sgl_monokernel(...)` | 模型目录里只有固定的几个文件和一个个块，见 [sglang/monokernels/README.md](sglang/monokernels/README.md) 第 2.1 节 |
 | `vllm/custom_ops/` | 算子目录 | `custom_op.py`，`@vllm_custom_op` | 默认 |

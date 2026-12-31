@@ -31,7 +31,9 @@ layout = load("scripts/lint/check_plugin_layout.py")
 P = "aklr/plugins"
 K, L, M = f"{P}/sglang/kernels", f"{P}/sglang/layers", f"{P}/sglang/models"
 MONO = f"{P}/sglang/monokernels"
+C = f"{P}/vllm/custom_ops"
 SPARSE = f"{K}/attention/dsa/sparse"  # sglang/kernels/ops/attention/dsa/sparse.py
+INDEXER = f"{L}/attention/qsa/indexer"  # sglang/srt/layers/attention/qsa/indexer.py
 MACHINES = {"MI300X": "gfx942", "MI355X": "gfx950"}
 
 
@@ -58,8 +60,13 @@ GOOD = {
     f"{SPARSE}/results/gfx950/MI355X/00000001.results.json": "",
     f"{SPARSE}/traces/steps.jsonl": "",
     f"{SPARSE}/workloads/glm53.json": "",
-    # a unit that is an operator's directory
+    # laid out by sglang's files too, the declarations in layer.py
     f"{L}/__init__.py": "",
+    f"{L}/attention/__init__.py": "",
+    f"{L}/attention/qsa/__init__.py": "",
+    f"{INDEXER}/__init__.py": "",
+    f"{INDEXER}/layer.py": declared("sgl_layer", "sglang.srt.layers.attention.qsa.indexer.Indexer"),
+    f"{INDEXER}/operator.py": "",
     f"{L}/activation/__init__.py": "",
     f"{L}/activation/layer.py": declared("sgl_layer", "sglang.srt.layers.activation.SiluAndMul"),
     f"{L}/activation/operator.py": "",
@@ -93,7 +100,7 @@ GOOD = {
         "class Ours:\n"
         "    pass\n"
     ),
-    # a declaration under an if on the engine's version
+    # a unit that is an operator's directory; a declaration under an if on the engine's version
     f"{P}/vllm/custom_ops/activation/__init__.py": "",
     f"{P}/vllm/custom_ops/activation/operator.py": "",
     f"{P}/vllm/custom_ops/activation/custom_op.py": "if new:\n"
@@ -128,16 +135,16 @@ def test_a_directory_of_no_engine_or_no_module_is_refused(file, told):
     [
         # shared code, in no unit
         (
-            {f"{L}/common/__init__.py": "", f"{L}/common/helper.py": ""},
-            [f"{L}/common/: a directory", f"{L}/common/: "],
+            {f"{C}/common/__init__.py": "", f"{C}/common/helper.py": ""},
+            [f"{C}/common/: a directory", f"{C}/common/: "],
         ),
         (
-            {f"{L}/activation/layer.py": "class Ours:\n    pass\n"},
-            [f"{L}/activation/: a directory here has a layer.py"],
+            {f"{C}/activation/custom_op.py": "class Ours:\n    pass\n"},
+            [f"{C}/activation/: a directory here has a custom_op.py"],
         ),
         (
-            {f"{L}/activation/layer.py": "def broken(:\n"},
-            [f"{L}/activation/: a directory here has a layer.py"],
+            {f"{C}/activation/custom_op.py": "def broken(:\n"},
+            [f"{C}/activation/: a directory here has a custom_op.py"],
         ),
         (
             {f"{M}/qwen/__init__.py": "", f"{M}/qwen/blocks.py": ""},
@@ -154,13 +161,8 @@ def test_by_default_a_directory_under_a_module_is_a_unit_that_declares(added, to
 
 
 def test_a_unit_that_is_an_operators_directory_has_an_operator():
-    (line,) = wrong(
-        removed=(
-            f"{L}/activation/operator.py",
-            *(f for f in GOOD if f"{L}/activation/impls" in f or f"{L}/activation/results" in f),
-        )
-    )
-    assert line.startswith(f"{L}/activation/: a directory here is an operator's")
+    (line,) = wrong(removed=(f"{C}/activation/operator.py",))
+    assert line.startswith(f"{C}/activation/: a directory here is an operator's")
 
 
 @pytest.mark.parametrize(
@@ -185,7 +187,7 @@ def test_a_mono_kernels_model_holds_its_own_files_and_its_blocks_alone(added, to
     assert line.startswith(told)
 
 
-OPS = "sglang.kernels.ops."
+OPS, LAYERS = "sglang.kernels.ops.", "sglang.srt.layers."
 
 
 @pytest.mark.parametrize(
@@ -203,6 +205,18 @@ OPS = "sglang.kernels.ops."
             f"{SPARSE}/operator.py": declared(
                 "sgl_kernel", OPS + "attention.old.sparse.fwd", OPS + "attention.dsa.sparse.fwd"
             )
+        },
+        # a file's classes share its directory, a subclass each
+        {
+            f"{L}/activation/layer.py": declared("sgl_layer", LAYERS + "activation.SiluAndMul")
+            + declared("sgl_layer", LAYERS + "activation.GeluAndMul").replace("Ours", "Other")
+        },
+        # a file of sglang's named layer.py: a directory layer/, its own layer.py inside
+        {
+            f"{L}/moe/__init__.py": "",
+            f"{L}/moe/layer/__init__.py": "",
+            f"{L}/moe/layer/layer.py": declared("sgl_layer", LAYERS + "moe.layer.FusedMoE"),
+            f"{L}/moe/layer/operator.py": "",
         },
         # aiter: top-level file and nested file matching @aiter_op(..., path=...)
         {
@@ -280,7 +294,7 @@ def test_a_module_laid_out_by_the_engines_files_takes(added):
             {f"{K}/attention/traces/steps.jsonl": ""},
             f"{K}/attention/traces/steps.jsonl: in no operator's directory",
         ),
-        ({f"{SPARSE}/operator.py": "class Ours:\n    pass\n"}, f"{SPARSE}/operator.py: declares no operator"),
+        ({f"{SPARSE}/operator.py": "class Ours:\n    pass\n"}, f"{SPARSE}/operator.py: declares nothing"),
         (
             {f"{SPARSE}/operator.py": "@sgl_kernel(target=TARGET, version='==1')\nclass Ours:\n    pass\n"},
             f"{SPARSE}/operator.py: Ours: write each target out",
@@ -290,11 +304,40 @@ def test_a_module_laid_out_by_the_engines_files_takes(added):
             f"{SPARSE}/operator.py: Ours serves sglang.srt.layers.sparse.fwd, so it is defined in no",
         ),
         ({f"{SPARSE}/operator.py": "def broken(:\n"}, f"{SPARSE}/operator.py:1: not Python"),
+        # the same of a module that declares in another file than operator.py
+        (
+            {
+                f"{L}/indexer/__init__.py": "",
+                f"{L}/indexer/layer.py": declared("sgl_layer", LAYERS + "attention.qsa.indexer.Indexer"),
+                f"{L}/indexer/operator.py": "",
+            },
+            f"{L}/indexer/layer.py: Ours serves {LAYERS}attention.qsa.indexer.Indexer, so it is defined in"
+            f" {INDEXER}/",
+        ),
+        ({f"{L}/attention/qsa/util.py": ""}, f"{L}/attention/qsa/util.py: in no operator's directory"),
+        ({f"{INDEXER}/helpers/util.py": ""}, f"{INDEXER}/helpers/util.py: in no operator's directory"),
+        ({f"{INDEXER}/layer.py": "class Ours:\n    pass\n"}, f"{INDEXER}/layer.py: declares nothing"),
     ],
 )
 def test_a_module_laid_out_by_the_engines_files_refuses(added, told):
     (line,) = wrong(added)
     assert line.startswith(told)
+
+
+def test_an_operators_directory_has_the_file_its_module_declares_in():
+    (line,) = wrong(removed=(f"{INDEXER}/layer.py",))
+    assert line.startswith(f"{INDEXER}/: has no layer.py, which declares with sgl_layer")
+
+
+def test_a_directory_that_declares_and_has_no_operator_is_no_operators_directory():
+    found = wrong(removed=(f"{INDEXER}/operator.py",))
+    assert [line.partition(": ")[0] for line in found] == [
+        f"{L}/attention/__init__.py",
+        f"{L}/attention/qsa/__init__.py",
+        f"{INDEXER}/__init__.py",
+        f"{INDEXER}/layer.py",
+    ]
+    assert all("in no operator's directory" in line for line in found)
 
 
 MOE = f"{M}/glm53/layers/moe"
@@ -309,9 +352,9 @@ MOE = f"{M}/glm53/layers/moe"
             f"{L}/activation/NOTES.md: an operator's directory holds .py files alone",
         ),
         (
-            {f"{L}/activation/helpers/util.py": ""},
+            {f"{C}/activation/helpers/util.py": ""},
             (),
-            f"{L}/activation/helpers/util.py: an operator's directory has impls",
+            f"{C}/activation/helpers/util.py: an operator's directory has impls",
         ),
         (
             {f"{MOE}/inner/__init__.py": "", f"{MOE}/inner/operator.py": ""},

@@ -31,6 +31,7 @@
 | SGLang 的类 | 重点模型 | 算子 | 算子目录 |
 |---|---|---|---|
 | `sglang.srt.layers.activation.SiluAndMul` | GLM-5.3 | `sglang.silu_and_mul@1` | `layers/activation/` |
+| `sglang.srt.layers.attention.linear.kda_backend.KDAAttnBackend` | Kimi-K3 | `sglang.kda_convolve_prefill@1` | `layers/attention/linear/kda_backend/` |
 
 ## 3 `models/`
 
