@@ -8,6 +8,7 @@ __all__ = [
     "ReplayInputsBaseline",
     "ShardArgmaxBaseline",
     "SimulatedStepBaseline",
+    "StepInputsBaseline",
     "StepResultsBaseline",
     "VerifyTailBaseline",
 ]
@@ -170,3 +171,82 @@ class RelayGatherBaseline(OpBaseline):
         """SGLang 1.0.0's ``FutureMap`` for a DSpark decode: ``resolve_seq_lens_cpu``'s gather of the lengths, then
         ``_resolve_spec_extras``' of the bonus tokens."""
         return {"seq_lens": new_seq_lens[future_indices], "bonus_tokens": output_tokens[future_indices]}
+
+
+class StepInputsBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        next_token_ids,
+        accept_lens,
+        block_accept_lens,
+        future_indices,
+        new_seq_lens,
+        output_tokens,
+        req_pool_indices,
+        req_to_token,
+        draft_ids,
+        ticket=1,
+        simulated_correct_len=3,
+        simulated_bonus_seed=1,
+        **_,
+    ):
+        """What SGLang 1.0.0 launches for these: ``copy_to_cpu``'s copies and its event, ``FutureMap``'s two gathers,
+        ``alloc_verify_window``'s ``assign_extend_cache_locs_uniform_func``, ``load_batch``'s and the metadata's
+        copies for the draft graph, ``begin_simulated_step``'s fills, and the same copies for the target verify's.
+        The ticket is a fill where SGLang records an event."""
+        import torch
+        from sglang.kernels.ops.speculative.cache_locs import assign_extend_cache_locs_uniform_func
+
+        n_draft_tokens = draft_ids.shape[0]
+        width = n_draft_tokens + 1
+        copied = {
+            "next_token_ids_out": next_token_ids,
+            "accept_lens_out": accept_lens,
+            "block_accept_lens_out": block_accept_lens,
+        }
+        out = {name: torch.empty_like(t).copy_(t, non_blocking=True) for name, t in copied.items()}
+        out["results_done"] = torch.empty((1,), dtype=torch.int64, device=draft_ids.device).fill_(ticket)
+        out |= RelayGatherBaseline().baseline(
+            future_indices=future_indices, new_seq_lens=new_seq_lens, output_tokens=output_tokens
+        )
+        positions = torch.empty((1, width), dtype=torch.int64, device=draft_ids.device)
+        cache_loc = assign_extend_cache_locs_uniform_func(
+            req_pool_indices,
+            req_to_token,
+            out["seq_lens"],
+            1,
+            width,
+            draft_ids.device,
+            positions_out=positions,
+            anchor_src=out["bonus_tokens"],
+            anchor_out=draft_ids.view(1, n_draft_tokens),
+        )
+        positions = positions.view(-1)
+        out |= {"positions": positions, "cache_loc": cache_loc, "draft_ids": draft_ids}
+
+        def replay(graph, n, input_ids, reqs):
+            loaded = ReplayInputsBaseline().baseline(
+                input_ids=input_ids,
+                positions=positions[:n],
+                out_cache_loc=cache_loc[:n],
+                req_pool_indices=req_pool_indices,
+                seq_lens=out["seq_lens"],
+                metadata_out_cache_loc=torch.empty((n,), dtype=torch.int32, device=draft_ids.device),
+            )
+            out[f"{graph}_positions"] = loaded["graph_positions"]
+            out[f"{graph}_cache_loc"] = loaded["graph_out_cache_loc"]
+            out[f"{graph}_metadata_cache_loc"] = loaded["metadata_out_cache_loc"]
+            out.update({name: loaded[name] for name in reqs})
+            return loaded["graph_input_ids"]
+
+        reqs = ("graph_req_pool_indices", "graph_seq_lens")
+        out["draft_input_ids"] = replay("draft", n_draft_tokens, draft_ids, reqs)
+        out["correct_len"] = torch.empty((1,), dtype=torch.int64, device=draft_ids.device)
+        out |= SimulatedStepBaseline().baseline(
+            correct_len=out["correct_len"],
+            simulated_correct_len=simulated_correct_len,
+            simulated_bonus_seed=simulated_bonus_seed,
+        )
+        replay("verify", width, cache_loc, ())
+        return out

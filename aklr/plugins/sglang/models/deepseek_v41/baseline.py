@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-from aklr.core.contract.baseline import OpBaseline
-from aklr.plugins.sglang.models.deepseek_v41.reference import DRAFT_STAGES
+from aklr.core.contract.baseline import DistOpBaseline, OpBaseline
+from aklr.plugins.sglang.models.deepseek_v41.reference import DRAFT_KV, DRAFT_STAGES
 
 __all__ = [
     "DraftBlockMetadataBaseline",
+    "DraftCommitBaseline",
+    "DraftHeadBaseline",
     "DraftInjectBaseline",
     "HcBoundaryBaseline",
     "HcSinkhornBaseline",
@@ -229,6 +231,89 @@ class DraftBlockMetadataBaseline(OpBaseline):
         }
 
 
+_DRAFT_META_KERNEL = None
+
+
+def _draft_meta_kernel():
+    """The committed Triton kernel of deepseek_v41_draft_block_metadata@1.0, built once."""
+    global _DRAFT_META_KERNEL
+    if _DRAFT_META_KERNEL is None:
+        from pathlib import Path
+
+        from aklr.core.contract.registry import ContractRegistry
+        from aklr.core.runtime.builder import BuilderRegistry
+
+        impl_dir = Path(__file__).parent / "impls" / "triton" / "deepseek_v41_draft_block_metadata"
+        (schema_path,) = sorted(impl_dir.glob("*.json"))
+        schema = ContractRegistry.default().parse_schema(schema_path.read_bytes(), str(schema_path))
+        _DRAFT_META_KERNEL = BuilderRegistry.get_instance().build(schema)
+    return _DRAFT_META_KERNEL
+
+
+class DraftHeadBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        seq_lens,
+        req_pool_indices,
+        out_cache_loc,
+        req_to_token,
+        full_to_swa,
+        input_ids,
+        embedding,
+        rows_per_request=5,
+        **_,
+    ):
+        """The three stock launches at the head of DeepSeek-V4.1-Flash's DSpark draft graph:
+        (1) deepseek_v41_draft_block_metadata's Triton launch into [4, n_tokens] row_values, swa_page_indices and
+        page_table; (2) DSparkV4Model.forward's torch.index_select on the broadcast embedding table; (3) the
+        monokernel's _aligned_all torch._foreach_copy_ of unaligned metadata tensors."""
+        import torch
+
+        n_tokens = out_cache_loc.shape[0]
+        n_pages = (req_to_token.shape[1] + 255) // 256
+        swa_cols = ((128 + rows_per_request + 63) // 64) * 64
+        dev = out_cache_loc.device
+
+        rv = torch.empty((4, n_tokens), dtype=torch.int32, device=dev)
+        swa_page_indices = torch.empty((n_tokens, swa_cols), dtype=torch.int32, device=dev)
+        page_table = torch.empty((n_tokens, n_pages), dtype=torch.int32, device=dev)
+        _draft_meta_kernel()(
+            seq_lens=seq_lens,
+            req_pool_indices=req_pool_indices,
+            out_cache_loc=out_cache_loc,
+            req_to_token=req_to_token,
+            full_to_swa=full_to_swa,
+            page_table=page_table,
+            rows_per_request=rows_per_request,
+            row_values=rv,
+            swa_page_indices=swa_page_indices,
+        )
+
+        expanded = embedding.unsqueeze(1).expand(-1, 4, -1)
+        streams = torch.index_select(expanded, 0, input_ids)
+
+        tensors = [rv[0], rv[3], rv[2], swa_page_indices]
+        src_idx = [i for i, t in enumerate(tensors) if t.data_ptr() % 16 != 0]
+        if src_idx:
+            src = [tensors[i] for i in src_idx]
+            dst = [torch.empty_like(t) for t in src]
+            torch._foreach_copy_(dst, src)
+            for i, d in zip(src_idx, dst):
+                tensors[i] = d
+
+        # row_values stays unpacked: stacking and zero-padding to row_stride would add a launch in the timed path.
+        return {
+            "cache_seqlens_int32": tensors[0],
+            "positions": rv[1],
+            "swa_cache_seqlens_int32": tensors[2],
+            "swa_out_cache_loc": tensors[1],
+            "swa_page_indices": tensors[3],
+            "page_table": page_table,
+            "streams": streams,
+        }
+
+
 # --- DSpark commit KV inject ----------------------------------------------------------------------------------
 
 
@@ -271,3 +356,21 @@ class DraftInjectBaseline(OpBaseline):
                 layout=KVLayout.V4,
             )  # fmt: skip
         return {"swa_slots": slots}
+
+
+class DraftCommitBaseline(DistOpBaseline):
+    def baseline(self, **call):
+        """What sglang runs with this repo's deepseek_v41_draft_inject left out, on every rank alike: aiter's MXFP8
+        GEMM as main_proj, aiter's rmsnorm2d as main_norm, the GEMM on the stages' stacked wkv (CommitKvProj), then
+        DraftInjectBaseline."""
+        from aiter import rmsnorm2d_fwd
+        from sglang.kernels.ops.gemm.mxfp8_aiter_gfx95 import aiter_mxfp8_blockscaled_linear
+
+        shuffled = call["layout"] == "shuffled_16x16"
+        x = aiter_mxfp8_blockscaled_linear(
+            call["hidden"], call["main_proj"], call["main_proj_scale"], weight_preshuffled=shuffled
+        )
+        x = rmsnorm2d_fwd(x, call["main_norm_weight"], call["main_eps"])
+        kv = aiter_mxfp8_blockscaled_linear(x, call["wkv"], call["wkv_scale"], weight_preshuffled=shuffled)
+        stages = {f"kv_{s}": v for s, v in enumerate(kv.split(DRAFT_KV, -1))}
+        return DraftInjectBaseline().baseline(**{**call, **stages})

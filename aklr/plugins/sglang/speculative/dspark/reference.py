@@ -10,6 +10,7 @@ __all__ = [
     "ReplayInputsReference",
     "ShardArgmaxReference",
     "SimulatedStepReference",
+    "StepInputsReference",
     "StepResultsReference",
     "VerifyTailReference",
 ]
@@ -140,3 +141,52 @@ class RelayGatherReference(OpReference):
     def reference(self, *, future_indices, new_seq_lens, output_tokens, **_):
         """The relay's rows of the requests' slots."""
         return {"seq_lens": new_seq_lens[future_indices], "bonus_tokens": output_tokens[future_indices]}
+
+
+class StepInputsReference(OpReference):
+    def reference(
+        self,
+        *,
+        next_token_ids,
+        accept_lens,
+        block_accept_lens,
+        future_indices,
+        new_seq_lens,
+        output_tokens,
+        req_pool_indices,
+        req_to_token,
+        draft_ids,
+        ticket=1,
+        simulated_correct_len=3,
+        simulated_bonus_seed=1,
+        **_,
+    ):
+        """The finished step's copies and their ticket; the request's length and bonus token off the relay, the
+        window of cache slots after its length, and both graphs' inputs of them."""
+        device, n_draft_tokens = future_indices.device, draft_ids.shape[0]
+        seq_lens, bonus_tokens = new_seq_lens[future_indices], output_tokens[future_indices]
+        positions = seq_lens + torch.arange(n_draft_tokens + 1, device=device)
+        cache_loc = req_to_token[req_pool_indices, positions].to(torch.int64)
+        block = torch.cat([bonus_tokens, draft_ids[1:]])
+        return {
+            "next_token_ids_out": next_token_ids.clone(),
+            "accept_lens_out": accept_lens.clone(),
+            "block_accept_lens_out": block_accept_lens.clone(),
+            "results_done": torch.full((1,), ticket, dtype=torch.int64, device=device),
+            "seq_lens": seq_lens,
+            "bonus_tokens": bonus_tokens,
+            "positions": positions,
+            "cache_loc": cache_loc,
+            "draft_ids": block,
+            "draft_input_ids": block.clone(),
+            "draft_positions": positions[:n_draft_tokens].clone(),
+            "draft_cache_loc": cache_loc[:n_draft_tokens].clone(),
+            "draft_metadata_cache_loc": cache_loc[:n_draft_tokens].to(torch.int32),
+            "graph_req_pool_indices": req_pool_indices.clone(),
+            "graph_seq_lens": seq_lens.clone(),
+            "verify_positions": positions.clone(),
+            "verify_cache_loc": cache_loc.clone(),
+            "verify_metadata_cache_loc": cache_loc.to(torch.int32),
+            "correct_len": torch.full((1,), simulated_correct_len, dtype=torch.int64, device=device),
+            "seed": torch.full((1,), simulated_bonus_seed, dtype=torch.int32, device=device),
+        }

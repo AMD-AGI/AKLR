@@ -3,12 +3,16 @@
 
 import torch
 
-from aklr.core.contract.reference import OpReference
+from aklr.core.contract.reference import DistOpReference, OpReference
 
 __all__ = [
+    "DRAFT_HIDDEN",
+    "DRAFT_KV",
     "DRAFT_STAGES",
     "RECORD",
     "DraftBlockMetadataReference",
+    "DraftCommitReference",
+    "DraftHeadReference",
     "DraftInjectReference",
     "HcBoundaryReference",
     "HcSinkhornReference",
@@ -169,12 +173,54 @@ class DraftBlockMetadataReference(OpReference):
         }
 
 
+class DraftHeadReference(OpReference):
+    def reference(
+        self,
+        *,
+        seq_lens,
+        req_pool_indices,
+        out_cache_loc,
+        req_to_token,
+        full_to_swa,
+        input_ids,
+        embedding,
+        rows_per_request=5,
+        **_,
+    ):
+        """DraftBlockMetadataReference with row_values zero-padded to a 16-byte row stride, and each token's
+        embedding row repeated across the four mHC residual streams."""
+        meta = DraftBlockMetadataReference().reference(
+            seq_lens=seq_lens,
+            req_pool_indices=req_pool_indices,
+            out_cache_loc=out_cache_loc,
+            req_to_token=req_to_token,
+            full_to_swa=full_to_swa,
+            rows_per_request=rows_per_request,
+        )
+        pad_cols = (-meta["row_values"].shape[1]) % 4
+        row_values = torch.nn.functional.pad(meta["row_values"], (0, pad_cols), value=0)
+        streams = (
+            torch.nn.functional.embedding(input_ids.long(), embedding)
+            .unsqueeze(1)
+            .expand(-1, 4, -1)
+            .contiguous()
+        )
+        return {
+            "row_values": row_values,
+            "swa_page_indices": meta["swa_page_indices"],
+            "page_table": meta["page_table"],
+            "streams": streams,
+        }
+
+
 # --- DSpark commit KV inject ----------------------------------------------------------------------------------
 
 RECORD = 584  # a V4 record's bytes: 576 of data, then 8 of scales
 DRAFT_STAGES = 3  # DeepSeek-V4.1-Flash's DSpark draft's (dspark_target_layer_ids)
 DATA = RECORD - 8  # a record's data: 448 E4M3 nope values, then 64 bf16 rope values
 NOPE = 448  # a record's dims RoPE leaves
+DRAFT_HIDDEN = 5120  # DeepSeek-V4.1-Flash's hidden size
+DRAFT_KV = 512  # a stage's wkv output
 
 
 def _ceil_exp(x):
@@ -295,3 +341,37 @@ class DraftInjectReference(OpReference):
             if why := _pool_failure(outputs[name], expected[name], expected["written_slots"]):
                 failures[name] = why
         return failures
+
+
+def _mxfp8(x):
+    """x [..., K] through MXFP8, dequantized: a 32-group's scale 2^e the least power of two >= max(amax, 1e-30) / 448,
+    e clamped to E8M0's normal range, its values E4M3 (to nearest even)."""
+    groups = x.unflatten(-1, (-1, 32))
+    code = _ceil_exp(groups.abs().amax(-1, keepdim=True).clamp(min=1e-30) / 448).clamp(1, 254)
+    values = (groups * _pow2(254 - code)).clamp(-448, 448).to(torch.float8_e4m3fn).float()
+    return (values * _pow2(code)).flatten(-2)
+
+
+def _mxfp8_linear(x, weight, codes):
+    """x through MXFP8 times an MXFP8 weight, in f32, rounded once to bf16."""
+    scale = _pow2(codes).repeat_interleave(32, 0).repeat_interleave(32, 1)
+    return (_mxfp8(x.float()) @ (weight.float() * scale).T).to(torch.bfloat16)
+
+
+def draft_kv(call):
+    """deepseek_v41_draft_inject's kv_s: every draft stage's KV of the call's hidden."""
+    x = _mxfp8_linear(call["hidden"], call["main_proj"], call["main_proj_scale"]).float()
+    x = _rms_norm(x, call["main_norm_weight"], call["main_eps"]).to(torch.bfloat16)
+    kv = _mxfp8_linear(x, call["wkv"], call["wkv_scale"])
+    return {f"kv_{s}": v for s, v in enumerate(kv.split(DRAFT_KV, -1))}
+
+
+class DraftCommitReference(DistOpReference):
+    """deepseek_v41_draft_inject's reference on the KV this makes of the hidden, and its check."""
+
+    def reference(self, calls, rank):
+        call = calls[rank]
+        return DraftInjectReference().reference(**{**call, **draft_kv(call)})
+
+    def check(self, outputs, expected, schema):
+        return DraftInjectReference().check(outputs, expected, schema)

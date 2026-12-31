@@ -2,26 +2,32 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """The ops of DSpark's verify step and their routes on SGLang 1.0.0, in sections after the ops: the verify logits
-kept on the TP ranks' shards, the static verify graph's tail, and the seams between the step's graph replays."""
+kept on the TP ranks' shards, the static verify graph's tail, the target's end (norm, LM head, argmax and verify
+tail in one launch), and the seams between the step's graph replays (including the draft sampler's write into the
+verify graph's input buffer)."""
 
 from __future__ import annotations
 
+import ctypes
 import functools
+import itertools
 import logging
 import os
 import sys
 import time
+from typing import NamedTuple
 
 import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.models.deepseek_v41.api import serves_flash
+from aklr.plugins.sglang.models.deepseek_v41.api import draft_commit_call, serves_flash
 from aklr.plugins.sglang.speculative.dspark.contract import (
     DSPARK_RELAY_GATHER,
     DSPARK_REPLAY_INPUTS,
     DSPARK_SHARD_ARGMAX,
     DSPARK_SIMULATED_STEP,
+    DSPARK_STEP_INPUTS,
     DSPARK_STEP_RESULTS,
     DSPARK_VERIFY_TAIL,
 )
@@ -31,9 +37,14 @@ __all__ = [
     "dspark_replay_inputs",
     "dspark_shard_argmax",
     "dspark_simulated_step",
+    "dspark_step_inputs",
     "dspark_step_results",
     "dspark_verify_tail",
+    "hold_head",
     "host_buffer",
+    "is_capturing",
+    "log_once",
+    "norm_is_plain",
     "settle",
     "shard_argmax",
 ]
@@ -46,10 +57,13 @@ _VERIFY = "sglang.srt.speculative.dspark_components.dspark_verify"
 _logged: set[str] = set()
 
 
-def _log_once(key: str, message: str) -> None:
+def log_once(key: str, message: str) -> None:
     if key not in _logged:
         _logged.add(key)
         _LOGGER.info(message)
+
+
+_log_once = log_once
 
 
 @api(DSPARK_SHARD_ARGMAX)
@@ -108,6 +122,42 @@ def dspark_replay_inputs(
 
 @api(DSPARK_SIMULATED_STEP)
 def dspark_simulated_step(correct_len, simulated_correct_len=3, simulated_bonus_seed=1, seed=None): ...
+
+
+@api(DSPARK_STEP_INPUTS)
+def dspark_step_inputs(
+    next_token_ids,
+    accept_lens,
+    block_accept_lens,
+    future_indices,
+    new_seq_lens,
+    output_tokens,
+    req_pool_indices,
+    req_to_token,
+    draft_ids,
+    ticket=1,
+    simulated_correct_len=3,
+    simulated_bonus_seed=1,
+    next_token_ids_out=None,
+    accept_lens_out=None,
+    block_accept_lens_out=None,
+    results_done=None,
+    seq_lens=None,
+    bonus_tokens=None,
+    positions=None,
+    cache_loc=None,
+    draft_input_ids=None,
+    draft_positions=None,
+    draft_cache_loc=None,
+    draft_metadata_cache_loc=None,
+    graph_req_pool_indices=None,
+    graph_seq_lens=None,
+    verify_positions=None,
+    verify_cache_loc=None,
+    verify_metadata_cache_loc=None,
+    correct_len=None,
+    seed=None,
+): ...
 
 
 @api(DSPARK_RELAY_GATHER)
@@ -174,13 +224,23 @@ class _State:
         self.kept = None  # whether the running tail hook's argmax left its buffer to the shards, once taken
         self.fused = False  # a captured graph left the buffer unwritten
         self.step = None  # (bs, armed) of the static step about to run
+        self.weight = None  # the target's LM head weight, once shards are allocated
+        self.hidden = (
+            None  # [the buffer's rows, hidden]: every fused graph's normed rows its first (_target_tail)
+        )
+        self.head = None  # the forward's _Head: a capture's until its logits' shards are computed
+        self.whole = {}  # rows -> the one launch that serves them (``_target_tail``), asked at an eager run
+        self.owed = set()  # the rows of the graphs that computed no shards: from their hidden rows where read
 
 
 _STATE = _State()
 
 
-def _capturing() -> bool:
+def is_capturing() -> bool:
     return torch.cuda.is_available() and torch.cuda.is_current_stream_capturing()
+
+
+_capturing = is_capturing
 
 
 def _head_is_plain(processor, hidden_states, lm_head) -> bool:
@@ -259,7 +319,11 @@ def _allocate(processor, lm_head, buf) -> None:
     group = get_parallel().tp_group
     part = lm_head.weight.shape[0]
     _STATE.processor, _STATE.base = processor, base
+    _STATE.weight = lm_head.weight
     _STATE.shards = torch.empty((base.shape[0], part), dtype=lm_head.weight.dtype, device=buf.device)
+    _STATE.hidden = torch.empty(
+        (base.shape[0], lm_head.weight.shape[1]), dtype=lm_head.weight.dtype, device=buf.device
+    )
     _STATE.pad = part * group.world_size - processor.vocab_size
     ranks = _one_launch_ranks(group)
     # the op pads the last rank's columns only: a vocabulary that leaves another rank's too is gathered
@@ -294,6 +358,16 @@ def _gather_shards(logits) -> None:
         sys.modules[type(processor).__module__].cast_to_float32_logits(gathered, logits)
     else:
         logits.copy_(gathered)
+
+
+def _compute_shards(rows: int) -> None:
+    """The shards of the graph's rows a held head left out (nothing to do without one): its rows as SGLang computes
+    them, then the head's matmul."""
+    state = _STATE
+    head, state.head = state.head, None
+    if head is not None:
+        head.issue()
+        torch.matmul(state.hidden[:rows], state.weight.T, out=state.shards[:rows])
 
 
 def _warm(rows: int) -> None:
@@ -362,10 +436,15 @@ def _get_logits(
     """A target-verify graph's logits: the rank's shard into the shard buffer, the logits buffer returned
     unwritten for the graph's tail hook to settle."""
 
+    state = _STATE
+
     def sglang():
+        if _capturing() and state.head is not None:
+            # the row it reads is not written yet
+            head, state.head = state.head, None
+            head.issue()
         return orig(self, hidden_states, lm_head, logits_metadata, embedding_bias, use_logits_buffer)
 
-    state = _STATE
     if state.epilogue is None or state.off is not None or not logits_metadata.forward_mode.is_target_verify():
         return sglang()
     why = _why_not(self, hidden_states, lm_head, logits_metadata, embedding_bias, use_logits_buffer)
@@ -392,12 +471,23 @@ def _get_logits(
         state.off = why
         _LOGGER.info("aklr: DSpark verify logits are gathered at every step: %s", why)
         return sglang()
+    # A new capture for these rows replaces the previous graph. Only a fused tail owes its shards.
+    state.owed.discard(rows)
     if state.pending is not None:
         # the capture before this one never reached the tail hook: nothing settled its buffer
         raise RuntimeError("aklr: a DSpark verify graph ended without its epilogue's capture hook")
-    torch.matmul(hidden_states, lm_head.weight.T, out=state.shards[:rows])
+    head = state.head
+    if head is None or not _is(hidden_states, head.call["hidden"]):
+        if head is not None:
+            state.head = None
+            head.issue()
+        torch.matmul(hidden_states, lm_head.weight.T, out=state.shards[:rows])
     state.pending = buf
     return buf
+
+
+def _is(a, b) -> bool:
+    return a.data_ptr() == b.data_ptr() and a.shape == b.shape and a.dtype == b.dtype
 
 
 @sglang_route(f"{_VERIFY}.DsparkVerifyEpilogue.capture_hook", versions=_VERSIONS, around=True)
@@ -407,7 +497,11 @@ def _capture_hook(orig, self, runner, out, forward_batch, num_tokens):
     state = _STATE
     pending, state.pending = state.pending, None
     if pending is None:
-        return orig(self, runner, out, forward_batch, num_tokens)
+        try:
+            return orig(self, runner, out, forward_batch, num_tokens)
+        finally:
+            # an eager run's, which its accept has seen
+            state.head = None
     buf = pending
     logits = getattr(out, "next_token_logits", None)
     fuse = (
@@ -423,6 +517,7 @@ def _capture_hook(orig, self, runner, out, forward_batch, num_tokens):
         and self._serves_accept_tail(forward_batch.batch_size)
     )
     if not fuse:
+        _compute_shards(buf.shape[0])
         _gather_shards(buf)
         if not state.fused and state.off is None:
             state.off = "the verify graphs' tail is not the static fused accept"
@@ -464,6 +559,7 @@ def _tail_argmax(orig, logits):
     state = _STATE
     state.fusing = None
     rows = logits.shape[0]
+    _compute_shards(rows)
     out = state.unserved.get(rows)
     if out is None:
         out = shard_argmax(state.shards[:rows], pad=state.pad, ranks=state.ranks)
@@ -514,6 +610,8 @@ def settle(executor, batch, result, step) -> bool:
         return False
     # every row of the graph that ran (the smallest that holds the step's), as its gather would have written
     rows = min((size for size in _STATE.sizes if size >= logits.shape[0]), default=logits.shape[0])
+    if rows in _STATE.owed:
+        torch.matmul(_STATE.hidden[:rows], _STATE.weight.T, out=_STATE.shards[:rows])
     _gather_shards(_STATE.base[:rows])
     return True
 
@@ -594,6 +692,12 @@ def _tail_call(epilogue, io) -> dict:
     }
 
 
+_TAIL_OUTPUTS = (
+    "correct_len", "bonus", "cap_trim_lens", "commit_lens", "new_seq_lens", "out_tokens", "gated_commit_lens",
+    "block_accept_lens",
+)  # fmt: skip
+
+
 def _commit_draft_kv(epilogue, io, kv_projected) -> None:
     """``run_static``'s draft-KV commit of the gated commit lengths, as SGLang's."""
     bs = io.candidates.shape[0]
@@ -621,11 +725,36 @@ def _commit_draft_kv(epilogue, io, kv_projected) -> None:
     )
 
 
+def _end_call(epilogue, io, kv_projected) -> dict | None:
+    """What deepseek_v41_flash_target_end takes beside the tail's call for ``_commit_draft_kv``'s commit; None where
+    that commit is another than deepseek_v41_draft_commit's launch."""
+    if kv_projected or epilogue.deferred_draft_kv is not None:
+        return None
+    call = draft_commit_call(
+        epilogue.commit_ctx.kv_injector,
+        hidden=io.hidden,
+        cache_loc=io.out_cache_loc,
+        positions=io.positions,
+        rows_per_request=epilogue.stride,
+    )
+    if call is None:
+        return None
+    # the tail's own names for two others
+    renamed = {"captured": call.pop("hidden"), "kv_eps": call.pop("eps")}
+    return {**call, **renamed}
+
+
 @sglang_route(f"{_VERIFY}.DsparkVerifyEpilogue.run_static", versions=_VERSIONS, around=True)
 def _run_static(orig, self, io, *, accept, gate, kv_projected=False):
     """The accept, its block lengths, the history commit and the relay scatter of ``run_static`` as the op, then
     its draft-KV commit; returns that the engram history was committed, as ``run_static`` does."""
     call = _tail_call(self, io) if _takes_tail(self, io, accept, gate) else None
+    launched = None if call is None else _target_tail(io, call, _end_call(self, io, kv_projected))
+    if launched is not None:
+        self._log_accept_tail(io.candidates.shape[0])
+        if launched != "end":
+            _commit_draft_kv(self, io, kv_projected)
+        return True
     # asked before the target's argmax is taken: SGLang's run_static would take it again, and the verify logits
     # step hands a graph's argmax out once
     if call is None or dspark_verify_tail.fallback_reason(**call) is not None:
@@ -640,6 +769,133 @@ def _run_static(orig, self, io, *, accept, gate, kv_projected=False):
         )
     _commit_draft_kv(self, io, kv_projected)
     return True
+
+
+# --- the target's end -----------------------------------------------------------------------------------------
+
+# A verify graph's last launches as one (``deepseek_v41_flash_target_tail``): the monokernel's post_combine, the final
+# norm, the head's matmul, the argmax over the ranks and the verify tail. No launch of it writes a logit: the op bounds
+# them with a 6-bit copy of the head and computes the few exactly that can be a row's best. Where the commit of the
+# draft's KV after it would be deepseek_v41_draft_commit's launch, one launch makes both
+# (``deepseek_v41_flash_target_end``).
+#
+# The monokernel's forward hands over its last layer's owed post (``hold_head``) in place of launching it. A capture
+# whose rows the op served at an eager run gets the residual and the normed rows' tensors back unwritten: SGLang's
+# logits processor is handed those rows, the verify logits step keeps the buffer to the shards without a matmul, and
+# ``run_static`` launches the op with the accept's buffers. Wherever the graph turns out another before that, the held
+# launches run first, as SGLang's and the monokernel's code makes them. A step that reads the logits after such a graph
+# (``settle``) computes the shards from the graph's normed rows, with the matmul the graph left out.
+#
+# The op's first call is a collective and makes its copy of the head: at the eager runs before the capture, on their
+# own inputs, into outputs nothing reads, with a gate that commits no row to the draft's caches.
+
+
+class _Head:
+    """The target's launches from its last layer's owed post to its normed rows: ``call``, the op's arguments that the
+    forward knows; ``issue``, what launches them one by one into ``call``'s outputs."""
+
+    def __init__(self, call: dict, issue):
+        self.call = call
+        self._issue = issue
+
+    def issue(self) -> None:
+        self._issue(self.call)
+
+
+def norm_is_plain(norm) -> bool:
+    """Whether SGLang's ``norm`` is aiter's ``rmsnorm2d_fwd`` of its bf16 weight, the row the op computes."""
+    module = sys.modules[type(norm).__module__]
+    cls = getattr(module, "RMSNorm", None)
+    return (
+        type(norm) is cls
+        and getattr(norm._forward_method, "__func__", None) is getattr(cls, "forward_aiter", None)
+        and norm.has_weight
+        and norm.weight.dtype == torch.bfloat16
+        and norm.variance_size_override is None
+        and norm.override_orig_dtype is None
+        and not norm.cast_x_before_out_mul
+        and not norm.fp32_residual
+        and not norm.x_pad_to_multiple
+        and norm._quant_linear is None
+        and not module.is_batch_invariant_mode_enabled()
+    )
+
+
+_norm_is_plain = norm_is_plain
+
+
+def hold_head(call: dict, norm, issue):
+    """The target's streams and normed rows from its last layer's owed post, ``call``'s (x, residual, post, comb,
+    pre), left to the graph's tail: ``(residual_out, hidden)``, both unwritten, or None where the caller has to
+    compute them. ``issue(call)`` computes them into ``call["residual_out"]`` and ``call["hidden"]``."""
+    state = _STATE
+    if state.head is not None and _capturing():
+        raise RuntimeError("aklr: a DSpark verify graph ended before its normed rows were computed")
+    state.head = None
+    if state.epilogue is None or state.off is not None or not _norm_is_plain(norm):
+        return None
+    rows = call["residual"].shape[0]
+    call = {**call, "norm_weight": norm.weight, "norm_eps": float(norm.variance_epsilon)}
+    if not _capturing():
+        # an eager run: its accept asks for the op at these rows
+        state.head = _Head(call, None)
+        return None
+    if not state.whole.get(rows):
+        return None
+    call["residual_out"] = torch.empty_like(call["residual"])
+    call["hidden"] = state.hidden[:rows]
+    state.head = _Head(call, issue)
+    return call["residual_out"], call["hidden"]
+
+
+def _target_tail(io, tail: dict, commit: dict | None) -> str | None:
+    """Which op ran the step's end, ``tail`` the verify tail's call and ``commit`` what the draft's KV adds to it:
+    "end" for deepseek_v41_flash_target_end, "tail" for deepseek_v41_flash_target_tail, None for neither. Launched in
+    a capture whose head is held; at an eager run the first of them that serves is called once at its rows on
+    throwaway outputs, SGLang's code computing the step."""
+    from aklr.plugins.sglang.monokernels.deepseek_v41_flash import api as flash
+
+    state = _STATE
+    head = state.head
+    if head is None:
+        return None
+    rows = io.logits.shape[0]
+    call = {**head.call, **tail, "lm_head_weight": state.weight, "tp_size": state.ranks, "pad": state.pad}
+    calls = {"tail": (flash.deepseek_v41_flash_target_tail, call)}
+    if commit is not None:
+        calls = {"end": (flash.deepseek_v41_flash_target_end, {**call, **commit}), **calls}
+    if _capturing():
+        name = state.whole.get(rows)
+        if not _left_to_shards(io.logits) or name not in calls:
+            return None
+        op, call = calls[name]
+        call["target_predict"] = torch.empty_like(io.candidates)
+        if op.fallback_reason(**call) is not None:
+            return None
+        if isinstance(op(**call), FallbackReason):
+            raise RuntimeError(f"aklr: deepseek_v41_flash_target_{name} fell back after it was asked")
+        state.head = state.fusing = None
+        state.kept = True
+        state.owed.add(rows)
+        _log_once(
+            f"end {rows}",
+            f"aklr: DSpark verify graph of {rows} rows: from its last layer to its accept"
+            f"{' and the draft KV' if name == 'end' else ''} in one launch",
+        )
+        return name
+    if state.ranks is None or state.shards is None or rows in state.whole or rows > state.shards.shape[0]:
+        return None
+    made = {k: torch.empty_like(v) for k, v in tail.items() if k in _TAIL_OUTPUTS}
+    written = {k: tail[k].clone() for k in ("history", "relay_seq_lens", "relay_tokens")}
+    made |= {"target_predict": torch.empty_like(io.candidates), "gate": torch.zeros_like(tail["gate"])}
+    made |= {"residual_out": torch.empty_like(call["residual"]), "hidden": torch.empty_like(call["x"])}
+    state.whole[rows] = None
+    for name, (op, call) in calls.items():
+        call = {**call, **made, **written}
+        if op.fallback_reason(**call) is None and not isinstance(op(**call), FallbackReason):
+            state.whole[rows] = name
+            break
+    return None
 
 
 # --- step boundary --------------------------------------------------------------------------------------------
@@ -674,6 +930,15 @@ def _run_static(orig, self, io, *, accept, gate, kv_projected=False):
 # - The next step's lengths and bonus tokens are two gathers off the future relay (``resolve_seq_lens_cpu``, then
 #   ``_resolve_spec_extras``): the first is held until the second, and ``dspark_relay_gather`` does both.
 #
+# At one request all of these but the event are one launch a step, ``dspark_step_inputs``: the results are held at the
+# end of a step, the gathers, the verify window (``assign_extend_cache_locs_uniform_func``) and the draft's fill at the
+# start of the next, and the draft's metadata prep launches them together. The launch also writes the target verify's
+# inputs, all but the ids, which the draft graph writes into the target graph's buffer itself, and the simulated
+# acceptance, drawn ahead: nothing is left to run between the two replays. The results' ``copy_done`` is then not an
+# event but a word the launch writes after them (a ticket), which the host polls. Whatever is held runs, in SGLang's
+# order, before anything else may read it: at the next step that is not such a decode, at a replay that does not
+# happen, when the host asks for the results.
+#
 # Each seam serves only DeepSeek-V4.1-Flash's DSpark step: a process that built DeepSeek-V4.1-Flash
 # (models/deepseek_v41's ``serves_flash``) and a step whose speculative algorithm is DSpark (the batch's, the future
 # map's, or the server's where the call has neither). Where an op falls back, or the step is another, the seam runs
@@ -685,6 +950,9 @@ _FUTURE_MAP = "sglang.srt.managers.overlap_utils.FutureMap"
 _OVERLAP = "sglang.srt.managers.overlap_utils"
 _HIP_BACKEND = "sglang.srt.layers.attention.deepseek_v4_backend_hip_radix"
 _REGISTRY = "sglang.srt.model_executor.cuda_graph_buffer_registry"
+_CACHE_LOCS = "sglang.kernels.ops.speculative.cache_locs"
+_SAMPLER = "sglang.srt.speculative.dspark_components.dspark_draft_sampler"
+_WORKER = "sglang.srt.speculative.dspark_components.dspark_worker_v2.DSparkWorkerV2"
 
 
 def _rocm() -> bool:
@@ -743,19 +1011,69 @@ class _Fill(_Held):
 
 
 class _Gather(_Held):
-    """``resolve_seq_lens_cpu``'s gather of the step's lengths off the future relay: ``out = lens[indices]``."""
+    """``resolve_seq_lens_cpu``'s gather of the step's lengths off the future relay, ``out = lens[indices]``, and once
+    ``_resolve_spec_extras`` asked for them the bonus tokens', ``bonus = tokens[indices]``."""
 
     def __init__(self, out, lens, indices):
-        super().__init__(lambda: torch.index_select(lens, 0, indices, out=out))
+        super().__init__(self._gather)
         self.out, self.lens, self.indices = out, lens, indices
+        self.bonus = self.tokens = None
+
+    def _gather(self) -> None:
+        if self.bonus is not None:
+            gathered = dspark_relay_gather(
+                future_indices=self.indices,
+                new_seq_lens=self.lens,
+                output_tokens=self.tokens,
+                seq_lens=self.out,
+                bonus_tokens=self.bonus,
+            )
+            if not isinstance(gathered, FallbackReason):
+                return
+            torch.index_select(self.tokens, 0, self.indices, out=self.bonus)
+        torch.index_select(self.lens, 0, self.indices, out=self.out)
 
 
-_held: list[_Held] = []
+class _Window(_Held):
+    """The verify window of one request (``assign_extend_cache_locs_uniform_func``) off a held gather: its cache slots
+    ``out``, its ``positions`` and the anchor in the first column of ``draft_ids``."""
+
+    def __init__(self, out, positions, draft_ids, req_pool_indices, req_to_token, issue):
+        super().__init__(lambda: out.copy_(issue()))
+        self.out, self.positions, self.draft_ids = out, positions, draft_ids
+        self.req_pool_indices, self.req_to_token = req_pool_indices, req_to_token
+
+
+class _Results(_Held):
+    """A step's results for the host, ``copy_done`` telling when they are there."""
+
+    def __init__(self, tensors: dict, slot: _Slot, copy_done: _Ticket):
+        super().__init__(self._copy)
+        self.tensors, self.slot, self.copy_done = tensors, slot, copy_done
+
+    def _copy(self) -> None:
+        if isinstance(dspark_step_results(**self.tensors, **self.slot.outputs), FallbackReason):
+            for name, tensor in self.tensors.items():
+                self.slot.views[name].copy_(tensor, non_blocking=True)
+        self.copy_done.record()
+        self.issued()
+
+    def issued(self) -> None:
+        # as SGLang's async_d2h: the sources live until the copy that reads them is done
+        for tensor in self.tensors.values():
+            tensor.record_stream(self.stream)
+
+
+_held: list[_Held] = []  # in the order SGLang issued it
 
 
 def _flush() -> None:
-    if _held:
-        _held.pop().run()
+    while _held:
+        _held.pop(0).run()
+
+
+def _held_of(kind: type):
+    return next((held for held in _held if type(held) is kind), None)
 
 
 # --- step boundary: the replays' shared-read event -----------------------------------------------------------
@@ -914,13 +1232,23 @@ def host_buffer(nbytes: int, device: torch.device) -> tuple[torch.Tensor, torch.
     return host, alias
 
 
+class _Slot(NamedTuple):
+    """A slot of ``_HostRing`` given to a step's results: ``outputs`` by the device's address, named as the ops name
+    them, ``views`` the host's, and the word the ticket goes to, as the device's tensor and as the host's address."""
+
+    outputs: dict[str, torch.Tensor]
+    views: dict[str, torch.Tensor]
+    done: torch.Tensor
+    word: ctypes.c_int64
+
+
 class _HostRing:
     """Pinned host slots the step's results are written to by device address, reused round robin. A slot is reused
     only once its tensors are referred to by nothing but the ring (the result was processed and dropped); otherwise
     it gets a new buffer and the old one lives on with whoever holds it."""
 
     SLOTS = 64
-    BYTES = 8192  # the results of 128 requests of 6 verified tokens
+    BYTES = 8192  # the results of 128 requests of 6 verified tokens, the last ALIGN bytes the ticket's
     ALIGN = 64
 
     def __init__(self, device: torch.device):
@@ -938,14 +1266,13 @@ class _HostRing:
                 return False
         return torch._C._storage_Use_Count(self._bufs[k].untyped_storage()._cdata) <= self._uses[k]
 
-    def write(self, tensors: dict[str, torch.Tensor]) -> dict[str, torch.Tensor] | None:
-        """Host copies of ``tensors`` by name, written by ``dspark_step_results`` on the current stream; ``None``
-        where they do not fit a slot or the op falls back."""
+    def take(self, tensors: dict[str, torch.Tensor]) -> _Slot | None:
+        """A slot for host copies of ``tensors``; ``None`` where they do not fit one."""
         offsets, end = [], 0
         for t in tensors.values():
             offsets.append(end)
             end += -(-t.numel() * t.element_size() // self.ALIGN) * self.ALIGN
-        if end > self.BYTES:
+        if end > self.BYTES - self.ALIGN:
             return None
         k = self._pos % self.SLOTS
         if self._bufs[k] is None or not self._idle(k):
@@ -953,23 +1280,72 @@ class _HostRing:
             if pinned is None:
                 return None
             (self._bufs[k], self._aliases[k]), self._views[k] = pinned, []
+            pinned[0][-self.ALIGN :].zero_()  # no ticket is 0
         buf, alias = self._bufs[k], self._aliases[k]
 
         def at(base, t, offset):
             return base[offset : offset + t.numel() * t.element_size()].view(t.dtype).view(t.shape)
 
         outputs = {f"{n}_out": at(alias, t, o) for (n, t), o in zip(tensors.items(), offsets)}
-        if isinstance(dspark_step_results(**tensors, **outputs), FallbackReason):
-            return None
         self._pos += 1
         views = {n: at(buf, t, o) for (n, t), o in zip(tensors.items(), offsets)}
         self._views[k] = list(views.values())
         # the buffer, its views and the storage object asked
         self._uses[k] = torch._C._storage_Use_Count(buf.untyped_storage()._cdata)
-        return views
+        done = alias[-self.ALIGN :][:8].view(torch.int64)
+        return _Slot(
+            outputs, views, done, ctypes.c_int64.from_address(buf.data_ptr() + self.BYTES - self.ALIGN)
+        )
+
+
+class _Ticket:
+    """``copy_done`` of held results, the device event SGLang synchronizes with before it reads them: complete once
+    the word of their slot holds ``number`` (later tickets are greater), or, where they were copied without one
+    (``_Results.run``), once the event recorded behind the copy is. Whoever asks runs first what is still held."""
+
+    PATIENCE_S = 1.0  # then the stream is drained: a ticket that never comes is an error, not a hang
+
+    def __init__(self, number: int, slot: _Slot, host: torch.Tensor):
+        # keep ``host`` alive until ``copy_done`` is dropped so ``_HostRing._idle``'s storage refcount check holds
+        self.number, self._word, self._host = number, slot.word, host
+        self._stream = _stream()
+        self._event = None
+
+    def record(self) -> None:
+        self._event = torch.cuda.Event()
+        self._event.record(self._stream)
+
+    def _settled(self):
+        held = _held_of(_Results)
+        if held is not None and held.copy_done is self:
+            _flush()
+        return self._event
+
+    def query(self) -> bool:
+        event = self._settled()
+        return self._word.value >= self.number if event is None else event.query()
+
+    def synchronize(self) -> None:
+        event = self._settled()
+        if event is not None:
+            return event.synchronize()
+        end = time.perf_counter() + self.PATIENCE_S
+        while self._word.value < self.number:
+            time.sleep(0)
+            if time.perf_counter() > end:
+                self._stream.synchronize()
+                if self._word.value < self.number:
+                    raise RuntimeError("aklr: dspark_step_inputs ended without its ticket")
+        return None
+
+    def wait(self, stream=None) -> None:
+        if self._settled() is None:
+            self.record()
+        self._event.wait(stream)
 
 
 _rings: dict[torch.device, _HostRing] = {}
+_tickets = itertools.count(1)
 _RESULTS = ("next_token_ids", "accept_lens", "block_accept_lens")
 
 
@@ -1010,20 +1386,25 @@ def _copy_to_cpu(orig, self, return_logprob, return_hidden_states=True):
     ring = _rings.get(ids.device)
     if ring is None:
         ring = _rings[ids.device] = _HostRing(ids.device)
-    views = ring.write(tensors)
-    if views is None:
+    slot = ring.take(tensors)
+    if slot is None:
         return orig(self, return_logprob, return_hidden_states)
+    _flush()
+    copy_done = _Ticket(next(_tickets), slot, slot.views["next_token_ids"])
+    results = _Results(tensors, slot, copy_done)
+    for name in _RESULTS:
+        setattr(self, name, slot.views[name])
+    self.copy_done = copy_done
+    self.copy_auxiliary_output_to_cpu()
+    if tensors["accept_lens"].numel() == 1 and _verifies:
+        # one request: the next step's inputs are written in the same launch
+        _held.append(results)
+        return None
+    results.run()
     _log_once(
         "results", "aklr: copy_to_cpu writes the step's ids and lengths to pinned host memory in one launch"
     )
-    stream = _stream()
-    for name, tensor in tensors.items():
-        # as SGLang's async_d2h: the sources live until the copy that reads them is done
-        tensor.record_stream(stream)
-        setattr(self, name, views[name])
-    self.copy_auxiliary_output_to_cpu()
-    self.copy_done.record()
-    _stand_in(self.copy_done)
+    _stand_in(copy_done)
     return None
 
 
@@ -1089,8 +1470,11 @@ def _fill_of(runner, dsts, srcs, issue) -> _Fill | None:
 def _grouped_foreach_copy(orig, dsts, srcs):
     """A replay's input copies into the graph's buffers, held for the replay metadata copies that read them
     (``_init_forward_metadata_out_graph``) while ``load_batch`` holds them."""
-    fill = _fill_of(_filling[0], dsts, srcs, lambda: orig(dsts, srcs)) if _filling and not _held else None
+    fill = None
+    if _filling and _held_of(_Fill) is None:
+        fill = _fill_of(_filling[0], dsts, srcs, lambda: orig(dsts, srcs))
     if fill is None:
+        _flush()
         return orig(dsts, srcs)
     _held.append(fill)
     return None
@@ -1101,7 +1485,7 @@ def _replay_call(backend, forward_batch) -> tuple | None:
     writing it with the held fill: the step's ``out_cache_loc`` (SGLang's replay view carries the fill's source, or
     the graph's buffer it filled), zero-padded to the graph's token count. ``None`` where the metadata is not the raw
     one whose copies these are."""
-    held = _held[0] if _held else None
+    held = _held[-1] if _held else None
     if (
         not isinstance(held, _Fill)
         or held.stream != _stream()
@@ -1145,6 +1529,156 @@ def _replay_call(backend, forward_batch) -> tuple | None:
     return (chosen, call) if _disjoint(call) else None
 
 
+_verifies: list = []  # the target verify's graph runner, from its first load_batch on
+_staged: dict[
+    str, tuple
+] = {}  # the verify's replay inputs this step's launch wrote: {name: (buffer, source)}
+
+
+def _verify_buffers() -> dict[str, torch.Tensor] | None:
+    """The buffers of the target verify graph of one request that ``dspark_step_inputs`` writes, by their names in
+    ``dspark_replay_inputs``' call (``_replay_call``)."""
+    hip = sys.modules[_HIP_BACKEND]
+    runner = _verifies[0]
+    chosen = runner.attn_backend.cuda_graph_metadata_of_bucket_and_bs[hip._GraphBucket.TARGET_VERIFY].get(1)
+    if type(chosen) is not hip.DSV4RawVerifyMetadata:
+        return None
+    buffers = {"metadata_out_cache_loc": chosen.out_cache_loc}
+    for name in _FILLED[1:]:
+        try:
+            buffers[f"graph_{name}"] = runner.buffer_registry.get_slot(name).buffer
+        except KeyError:
+            return None
+    return None if any(buffer is None for buffer in buffers.values()) else buffers
+
+
+def _step_inputs(replay: dict) -> bool:
+    """The whole seam before the draft's replay, whose inputs ``replay`` (``dspark_replay_inputs``' call) fills, in
+    one launch with the target verify's: the held results, gather and window, where the fill is theirs."""
+    if [type(held) for held in _held] != [_Results, _Gather, _Window, _Fill] or not _verifies:
+        return False
+    results, gather, window, fill = _held
+    n = replay["input_ids"].numel()
+    width = window.out.numel()
+    buffers = _verify_buffers()
+    if buffers is None or gather.bonus is None or width != n + 1:
+        return False
+    draft_ids, positions = window.draft_ids.view(-1), window.positions.view(-1)
+    if not (
+        all(held.stream == fill.stream for held in _held)
+        and _same_view(replay["input_ids"], draft_ids)
+        and _same_view(replay["positions"], positions[:n])
+        and _same_view(replay["out_cache_loc"], window.out[:n])
+        and _same_view(replay["req_pool_indices"], window.req_pool_indices)
+        and _same_view(replay["seq_lens"], gather.out)
+        and all(replay[f"graph_{name}"].numel() == n for name in ("input_ids", "positions", "out_cache_loc"))
+        and all(buffers[f"graph_{name}"].numel() >= width for name in ("positions", "out_cache_loc"))
+        and buffers["metadata_out_cache_loc"].numel() == width
+        # the two graphs share the request's slot and length
+        and all(
+            replay[f"graph_{name}"].data_ptr() == buffers[f"graph_{name}"].data_ptr()
+            for name in ("req_pool_indices", "seq_lens")
+        )
+    ):
+        return False
+    executor = _simulations[0] if _simulations else None
+    if executor is None:
+        correct_len, seed = _scratch(gather.out.device)
+    else:
+        correct_len, seed = executor._simulated_correct_len, executor.verify_epilogue.sim_seed_buf
+    call = {
+        **results.tensors,
+        "future_indices": gather.indices,
+        "new_seq_lens": gather.lens,
+        "output_tokens": gather.tokens,
+        "req_pool_indices": window.req_pool_indices,
+        "req_to_token": window.req_to_token,
+        "draft_ids": draft_ids,
+        **results.slot.outputs,
+        "results_done": results.slot.done,
+        "seq_lens": gather.out,
+        "bonus_tokens": gather.bonus,
+        "positions": positions,
+        "cache_loc": window.out,
+        "draft_input_ids": replay["graph_input_ids"],
+        "draft_positions": replay["graph_positions"],
+        "draft_cache_loc": replay["graph_out_cache_loc"],
+        "draft_metadata_cache_loc": replay["metadata_out_cache_loc"],
+        "graph_req_pool_indices": replay["graph_req_pool_indices"],
+        "graph_seq_lens": replay["graph_seq_lens"],
+        "verify_positions": buffers["graph_positions"][:width],
+        "verify_cache_loc": buffers["graph_out_cache_loc"][:width],
+        "verify_metadata_cache_loc": buffers["metadata_out_cache_loc"],
+        "correct_len": correct_len,
+        "seed": seed,
+    }
+    if dspark_step_inputs.fallback_reason(**call) is not None:
+        return False
+    drawn = (0, 0) if executor is None else _draw(executor)
+    launched = dspark_step_inputs(
+        **call,
+        ticket=results.copy_done.number,
+        simulated_correct_len=drawn[0],
+        simulated_bonus_seed=drawn[1],
+    )
+    if executor is not None:
+        _drawn[:] = [executor]
+    if isinstance(launched, FallbackReason):
+        if executor is not None:
+            _write_drawn(executor, *drawn)
+        return False
+    results.issued()
+    _staged.update(
+        positions=(buffers["graph_positions"], positions),
+        out_cache_loc=(buffers["graph_out_cache_loc"], window.out),
+        metadata_out_cache_loc=(buffers["metadata_out_cache_loc"], window.out),
+        req_pool_indices=(buffers["graph_req_pool_indices"], window.req_pool_indices),
+        seq_lens=(buffers["graph_seq_lens"], gather.out),
+    )
+    _log_once("step", "aklr: a DSpark step's eager work before its draft's replay runs in one launch")
+    return True
+
+
+@functools.cache
+def _scratch(device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
+    """What ``dspark_step_inputs`` writes the simulated acceptance to where none is simulated; nobody reads it."""
+    return torch.zeros(1, dtype=torch.int64, device=device), torch.zeros(1, dtype=torch.int32, device=device)
+
+
+def _in_place(replay: dict) -> bool:
+    """Whether the replay's inputs are all in the graph's buffers: written there by this step's
+    ``dspark_step_inputs`` from the very tensors ``replay`` would copy, or read from the buffer itself."""
+
+    def there(dst, src, name) -> bool:
+        if dst.data_ptr() == src.data_ptr() and dst.dtype == src.dtype:
+            return src.numel() == dst.numel()
+        buffer, source = _staged.get(name, (None, None))
+        return buffer is not None and buffer.data_ptr() == dst.data_ptr() and _same_view(source, src)
+
+    return (
+        bool(_staged)
+        and all(there(replay[f"graph_{name}"], replay[name], name) for name in _FILLED)
+        and there(replay["metadata_out_cache_loc"], replay["out_cache_loc"], "metadata_out_cache_loc")
+    )
+
+
+def _issue_replay(call: dict) -> bool:
+    """The held fill and the metadata's copies, with whatever is held before them; whether they are done."""
+    if _in_place(call):
+        _log_once("verify", "aklr: the target verify's replay inputs are written before the draft's replay")
+        return True
+    if len(_held) > 1:
+        if _step_inputs(call):
+            return True
+        fill = _held.pop()
+        _flush()
+        _held.append(fill)
+    if isinstance(dspark_replay_inputs(**call), FallbackReason):
+        return False
+    _log_once("replay", "aklr: a DSpark graph's replay inputs and metadata copies run in one launch")
+    return True
+
+
 @sglang_route(
     f"{_HIP_BACKEND}.DeepseekV4HipRadixBackend.init_forward_metadata_out_graph",
     versions=_VERSIONS,
@@ -1154,9 +1688,8 @@ def _init_forward_metadata_out_graph(orig, self, forward_batch, in_capture=False
     replay = None if in_capture else _replay_call(self, forward_batch)
     if replay is not None:
         chosen, call = replay
-        if not isinstance(dspark_replay_inputs(**call), FallbackReason):
+        if _issue_replay(call):
             _held.clear()
-            _log_once("replay", "aklr: a DSpark graph's replay inputs and metadata copies run in one launch")
             if type(chosen) is sys.modules[_HIP_BACKEND].DSV4RawVerifyMetadata:
                 chosen.extend_seq_lens = None
             self.forward_metadata = chosen
@@ -1197,7 +1730,10 @@ def _load_batch(orig, self, forward_batch, pp_proxy_tensors=None):
         or not _holds_fill(self)
     ):
         return orig(self, forward_batch, pp_proxy_tensors)
-    _flush()
+    # the draft's fill joins what is held before it (``_step_inputs``)
+    if not self.model_runner.is_draft_worker:
+        _flush()
+        _verifies[:] = [self]
     _filling[:] = [self]
     try:
         return orig(self, forward_batch, pp_proxy_tensors)
@@ -1206,30 +1742,111 @@ def _load_batch(orig, self, forward_batch, pp_proxy_tensors=None):
         _flush()
 
 
+@sglang_route(f"{_RUNNER}.can_run_graph", versions=_VERSIONS, around=True)
+def _can_run_graph(orig, self, forward_batch):
+    """A step that is not replayed reads what is held."""
+    can_run = orig(self, forward_batch)
+    if not can_run:
+        _flush()
+    return can_run
+
+
+def _draft_tail(sampler):
+    """What the draft monokernel's forward leaves to ``sampler`` in a capture (its ``DraftTail``), or None."""
+    entries = getattr(getattr(sampler, "model", None), "__dict__", {}).get("_megakernel")
+    return getattr(entries, "tail", None)
+
+
+@sglang_route(f"{_SAMPLER}.DsparkDraftSampler.__call__", versions=_VERSIONS, around=True)
+def _draft_sampler_call(orig, self, hidden_states, input_ids):
+    """A captured draft's sampler whose forward left it its last launches (``DraftTail``): the one launch writes the
+    ids to verify too."""
+    tail, ids = _draft_tail(self), self.verify_ids
+    if tail is None or tail.held is None:
+        return orig(self, hidden_states, input_ids)
+    bs = hidden_states.shape[0] // self.query_token_num
+    tail.block_ids = None if ids is None else ids[:bs]
+    self.verify_ids = None
+    try:
+        orig(self, hidden_states, input_ids)
+    finally:
+        self.verify_ids = ids
+    if tail.held is not None:
+        raise RuntimeError("aklr: a DSpark draft's sampler took other rows than its forward's")
+    if tail.block_ids is not None:
+        # the launches one by one: they write the drafted tokens alone
+        tail.block_ids = None
+        drafted = self.out[: bs * self.gamma].view(bs, self.gamma)
+        torch.cat([input_ids.view(bs, self.query_token_num)[:, :1], drafted], dim=1, out=ids[:bs])
+    return None
+
+
+@sglang_route(f"{_WORKER}._maybe_build_draft_sampler", versions=_VERSIONS, around=True)
+def _maybe_build_draft_sampler(orig, self):
+    """The draft graph's tail, captured after this, writes the ids to verify (``DraftSampler.verify_ids``) into the
+    target verify graph's input buffer: its replay has none to copy (``_in_place``)."""
+    sampler = orig(self)
+    tail = _draft_tail(sampler)
+    if tail is not None:
+        tail.sampler = sampler
+    ids = getattr(sampler, "verify_ids", None)
+    target = self.target_worker.model_runner.decode_cuda_graph_runner
+    if not _rocm() or not serves_flash() or not _on_device(ids) or target is None:
+        return sampler
+    try:
+        buffer = target.buffer_registry.get_slot("input_ids").buffer
+    except KeyError:
+        return sampler
+    if buffer is not None and buffer.dtype == ids.dtype and buffer.numel() >= ids.numel():
+        sampler.verify_ids = buffer.view(-1)[: ids.numel()].view(ids.shape)
+        _log_once(
+            "ids", "aklr: the draft graph writes the ids to verify into the target graph's input buffer"
+        )
+    return sampler
+
+
 # --- step boundary: the simulated acceptance ------------------------------------------------------------------
+
+
+_simulations: list = []  # the executor that simulates the acceptance
+_drawn: list = []  # the same, where this step's draws are made and written
+
+
+def _draw(executor) -> tuple[int, int]:
+    """A step's simulated correct length and bonus seed: SGLang's draws, in its order."""
+    verify = sys.modules[_VERIFY]
+    rng = executor._simulated_acc_len_rng
+    simulated_acc_len = verify.sample_simulated_acc_len(
+        executor._simulate_acc_len, verify.SIMULATE_ACC_METHOD, executor.gamma + 1, generator=rng
+    )
+    executor._simulated_bonus_seed = int(torch.randint(0, 2**31, (1,), generator=rng))
+    return simulated_acc_len - 1, executor._simulated_bonus_seed
+
+
+def _write_drawn(executor, correct_len: int, seed: int) -> None:
+    call = {"correct_len": executor._simulated_correct_len, "seed": executor.verify_epilogue.sim_seed_buf}
+    written = dspark_simulated_step(**call, simulated_correct_len=correct_len, simulated_bonus_seed=seed)
+    if isinstance(written, FallbackReason):
+        call["correct_len"].fill_(correct_len)
+        call["seed"].fill_(seed)
 
 
 @sglang_route(f"{_VERIFY}.TargetVerifyExecutor.begin_simulated_step", versions=_VERSIONS, around=True)
 def _begin_simulated_step(orig, self):
+    # SGLANG_OPT_DSV41_DSPARK_SIM_DRAW_AHEAD draws before the draft replay.
+    # Finish the held copies now so the replay cannot draw a second time.
+    if _held_of(_Window) is not None:
+        _flush()
+    if _drawn and _drawn.pop() is self:
+        return None
     epilogue = self.verify_epilogue
     if not serves_flash() or self._simulated_correct_len is None or epilogue is None:
         return orig(self)
     call = {"correct_len": self._simulated_correct_len, "seed": epilogue.sim_seed_buf}
     if dspark_simulated_step.fallback_reason(**call) is not None:
         return orig(self)
-    # SGLang's draws, in its order
-    verify = sys.modules[_VERIFY]
-    rng = self._simulated_acc_len_rng
-    simulated_acc_len = verify.sample_simulated_acc_len(
-        self._simulate_acc_len, verify.SIMULATE_ACC_METHOD, self.gamma + 1, generator=rng
-    )
-    self._simulated_bonus_seed = int(torch.randint(0, 2**31, (1,), generator=rng))
-    taken = dspark_simulated_step(
-        **call, simulated_correct_len=simulated_acc_len - 1, simulated_bonus_seed=self._simulated_bonus_seed
-    )
-    if isinstance(taken, FallbackReason):
-        self._simulated_correct_len.fill_(simulated_acc_len - 1)
-        epilogue.sim_seed_buf.fill_(self._simulated_bonus_seed)
+    _simulations[:] = [self]
+    _write_drawn(self, *_draw(self))
     return None
 
 
@@ -1257,13 +1874,14 @@ def _plain_resolve(future_map, batch) -> bool:
 def _resolve_seq_lens_cpu(orig, self, batch, stream_ordered=False):
     """The GPU-only gather of the step's sequence lengths, held for the bonus tokens' (``_resolve_spec_extras``
     runs next): one launch for both."""
+    _staged.clear()
     fi = getattr(batch.spec_info, "future_indices", None)
     lens, tokens = self.new_seq_lens_buf, getattr(self, "output_tokens_buf", None)
     if (
         not stream_ordered
         or not _dspark(self.spec_algo)
         or self.needs_cpu_seq_lens
-        or _held
+        or any(type(held) is not _Results for held in _held)
         or not _on_device(fi)
         or fi.shape[0] == 0
         or tokens is None
@@ -1272,6 +1890,7 @@ def _resolve_seq_lens_cpu(orig, self, batch, stream_ordered=False):
         or dspark_relay_gather.fallback_reason(future_indices=fi, new_seq_lens=lens, output_tokens=tokens)
         is not None
     ):
+        _flush()
         return orig(self, batch, stream_ordered)
     seq_lens = torch.empty(fi.shape[0], dtype=lens.dtype, device=lens.device)
     if self.publish_ready is not None:
@@ -1292,12 +1911,12 @@ def _flush_deferred_relay(orig, self):
 
 def _bonus_tokens(future_map, batch) -> bool:
     """``_resolve_spec_extras`` for a draft input that takes only its bonus tokens, in one launch with the held
-    gather of the lengths."""
-    held = _held[0] if _held else None
+    gather of the lengths; at one request held on for ``dspark_step_inputs``."""
+    held = _held[-1]
     draft_input = batch.spec_info
     indices = getattr(draft_input, "future_indices", None)
     if (
-        not isinstance(held, _Gather)
+        type(held) is not _Gather
         or indices is not held.indices
         or held.stream != _stream()
         or getattr(draft_input, "future_dsa_topk_indices_available", True)
@@ -1308,22 +1927,14 @@ def _bonus_tokens(future_map, batch) -> bool:
     future_map.flush_deferred_relay()
     if not _held:  # the relay it flushed ran the gather
         return False
-    tokens = future_map.output_tokens_buf
-    bonus = torch.empty(indices.shape[0], dtype=tokens.dtype, device=tokens.device)
-    gathered = dspark_relay_gather(
-        future_indices=indices,
-        new_seq_lens=held.lens,
-        output_tokens=tokens,
-        seq_lens=held.out,
-        bonus_tokens=bonus,
-    )
-    if isinstance(gathered, FallbackReason):
-        return False
-    _held.clear()
-    _log_once("relay", "aklr: the next step's lengths and bonus tokens are gathered in one launch")
+    held.tokens = future_map.output_tokens_buf
+    held.bonus = torch.empty(indices.shape[0], dtype=held.tokens.dtype, device=held.tokens.device)
+    if indices.shape[0] != 1 or _held[0] is held:
+        _flush()
+        _log_once("relay", "aklr: the next step's lengths and bonus tokens are gathered in one launch")
     # as SGLang's _resolve_spec_extras: the indices live until the gather that reads them is done
     indices.record_stream(_stream())
-    draft_input.bonus_tokens = bonus
+    draft_input.bonus_tokens = held.bonus
     draft_input.dsa_topk_indices = None
     return True
 
@@ -1334,3 +1945,59 @@ def _resolve_spec_extras(orig, self, batch):
         return None
     _flush()
     return orig(self, batch)
+
+
+@sglang_route(f"{_CACHE_LOCS}.assign_extend_cache_locs_uniform_func", versions=_VERSIONS, around=True)
+def _assign_extend_cache_locs_uniform(
+    orig,
+    req_pool_indices,
+    req_to_token,
+    start_offset,
+    batch_size,
+    draft_token_num,
+    device,
+    *,
+    full_v2p=None,
+    swa_v2p=None,
+    full_out=None,
+    swa_out=None,
+    page_size=1,
+    positions_out=None,
+    anchor_src=None,
+    anchor_out=None,
+):
+    """The verify window of one request off the held gather, held for the draft's fill (``_step_inputs``)."""
+    gather = _held[-1] if _held else None
+    outputs = dict(
+        full_v2p=full_v2p,
+        swa_v2p=swa_v2p,
+        full_out=full_out,
+        swa_out=swa_out,
+        page_size=page_size,
+        positions_out=positions_out,
+        anchor_src=anchor_src,
+        anchor_out=anchor_out,
+    )
+    given = {name for name, value in outputs.items() if value is not None and name != "page_size"}
+
+    def issue():
+        return orig(
+            req_pool_indices, req_to_token, start_offset, batch_size, draft_token_num, device, **outputs
+        )
+
+    if (
+        type(gather) is not _Gather
+        or gather.bonus is None
+        or gather.stream != _stream()
+        or batch_size != 1
+        or given != {"positions_out", "anchor_src", "anchor_out"}
+        or not _same_view(start_offset, gather.out)
+        or not _same_view(anchor_src.view(-1), gather.bonus)
+        or not positions_out.is_contiguous()
+        or not anchor_out.is_contiguous()
+    ):
+        _flush()
+        return issue()
+    out = torch.empty(draft_token_num, dtype=torch.int64, device=start_offset.device)
+    _held.append(_Window(out, positions_out, anchor_out, req_pool_indices, req_to_token, issue))
+    return out

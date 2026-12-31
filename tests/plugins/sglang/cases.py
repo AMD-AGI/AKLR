@@ -2489,6 +2489,50 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # the whole seam before a one-request draft's replay: two requests' results, four request slots of 64 positions
+    PointSpec(
+        contract_id="dspark_step_inputs@1.0",
+        axes={
+            "n_result_reqs": 2,
+            "n_result_tokens": 12,
+            "n_draft_tokens": 5,
+            "n_slots": 4,
+            "n_pool_rows": 4,
+            "row_len": 64,
+        },
+        dtypes={
+            "next_token_ids": "int64",
+            "future_indices": "int64",
+            "new_seq_lens": "int64",
+            "output_tokens": "int64",
+            "req_pool_indices": "int64",
+            "draft_ids": "int64",
+            "next_token_ids_out": "int64",
+            "results_done": "int64",
+            "seq_lens": "int64",
+            "bonus_tokens": "int64",
+            "positions": "int64",
+            "cache_loc": "int64",
+            "draft_input_ids": "int64",
+            "draft_positions": "int64",
+            "draft_cache_loc": "int64",
+            "graph_req_pool_indices": "int64",
+            "graph_seq_lens": "int64",
+            "verify_positions": "int64",
+            "verify_cache_loc": "int64",
+            "correct_len": "int64",
+            "accept_lens": "int32",
+            "block_accept_lens": "int32",
+            "req_to_token": "int32",
+            "accept_lens_out": "int32",
+            "block_accept_lens_out": "int32",
+            "draft_metadata_cache_loc": "int32",
+            "verify_metadata_cache_loc": "int32",
+            "seed": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4.1-Flash's DSpark step metadata shrunk: two requests of a verify (6 rows) and of a draft block (5),
     # four request slots of 600 positions (three pages), a full pool of 64 slots
     PointSpec(
@@ -2544,6 +2588,35 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"rows_per_request": 5},
         layout_variant_name="row_major",
     ),
+    # the draft graph's head: one request of 5 rows (row_values padded from 5 to 8), vocabulary shrunk to 64
+    PointSpec(
+        contract_id="deepseek_v41_draft_head@1.0",
+        axes={
+            "n_requests": 1,
+            "n_tokens": 5,
+            "n_req_slots": 4,
+            "max_context": 600,
+            "n_full_slots": 64,
+            "n_pages": 3,
+            "vocab": 64,
+            "row_stride": 8,
+        },
+        dtypes={
+            "seq_lens": "int64",
+            "req_pool_indices": "int64",
+            "out_cache_loc": "int32",
+            "req_to_token": "int32",
+            "full_to_swa": "int64",
+            "input_ids": "int64",
+            "embedding": "bfloat16",
+            "row_values": "int32",
+            "swa_page_indices": "int32",
+            "page_table": "int32",
+            "streams": "bfloat16",
+        },
+        attrs={"rows_per_request": 5},
+        layout_variant_name="row_major",
+    ),
     # a verify's committed KV into the draft's three SWA caches shrunk: one request, two pages of 64 records
     PointSpec(
         contract_id="deepseek_v41_draft_inject@1.0",
@@ -2574,6 +2647,40 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         attrs={"rows_per_request": 6},
         layout_variant_name="padded_pages",
+    ),
+    # the same from the target hidden, on every rank of four: the checkpoint's widths
+    PointSpec(
+        contract_id="deepseek_v41_draft_commit@1.0",
+        axes={
+            "n_tokens": 6,
+            "n_requests": 1,
+            "n_positions": 64,
+            "n_swa_pages": 2,
+            "swa_page": 64,
+            "n_full_slots": 16,
+        },
+        dtypes={
+            "hidden": "bfloat16",
+            "main_proj": "float8_e4m3fn",
+            "main_proj_scale": "uint8",
+            "main_norm_weight": "bfloat16",
+            "wkv": "float8_e4m3fn",
+            "wkv_scale": "uint8",
+            "kv_norm_weight_0": "bfloat16",
+            "kv_norm_weight_1": "bfloat16",
+            "kv_norm_weight_2": "bfloat16",
+            "freqs": "float32",
+            "positions": "int64",
+            "cache_loc": "int64",
+            "full_to_swa": "int64",
+            "commit_lens": "int32",
+            "swa_cache_0": "uint8",
+            "swa_cache_1": "uint8",
+            "swa_cache_2": "uint8",
+            "swa_slots": "int32",
+        },
+        attrs={"rows_per_request": 6, "tp_size": 4},
+        layout_variant_name="shuffled_16x16",
     ),
     # gfx950's aiter MXFP8 linear (DeepSeek-V4.1's attention projections and shared expert) shrunk: one DSpark
     # verify row block, two 32-row weight-scale blocks, two 128-wide K steps
@@ -2877,6 +2984,42 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     _dsv41("post_gate", {"n_tokens": 6}, {"image_tokens": False}, "row_major", absent=("input_ids",)),
 )
 
+# DeepSeek-V4.1-Flash's DSpark verify from its last layer to its accept on every rank of four, its vocabulary shrunk
+SMALL_POINTS += (
+    _dsv41(
+        "target_tail",
+        {
+            "n_tokens": 6,
+            "n_cols": 64,
+            "n_reqs": 1,
+            "width": 6,
+            "history_width": 3,
+            "n_history_rows": 5,
+            "n_slots": 4,
+        },
+        {"tp_size": 4, "has_simulated_correct_len": True},
+        "row_major",
+    ),
+    # and the draft's KV of the rows it commits, the draft's pools shrunk
+    _dsv41(
+        "target_end",
+        {
+            "n_tokens": 6,
+            "n_cols": 64,
+            "n_reqs": 1,
+            "width": 6,
+            "history_width": 3,
+            "n_history_rows": 5,
+            "n_slots": 4,
+            "n_positions": 64,
+            "n_swa_pages": 2,
+            "swa_page": 64,
+            "n_full_slots": 16,
+        },
+        {"tp_size": 4, "has_simulated_correct_len": True, "rows_per_request": 6},
+    ),
+)
+
 # the sampled DSpark draft's Markov block on one rank of four, its vocabulary shrunk
 SMALL_POINTS += (
     _dsv41(
@@ -2896,4 +3039,39 @@ SMALL_POINTS += (
         "row_major",
     ),
     _dsv41("engram_kv", {"n_tokens": 6}, _DSV41_TP4),
+)
+
+# the same step's start in one launch: its metadata, its head and the projection, on every rank of four
+SMALL_POINTS += (
+    _dsv41(
+        "verify_start",
+        {
+            "n_requests": 1,
+            "n_tokens": 6,
+            "n_req_slots": 4,
+            "max_context": 600,
+            "n_full_slots": 64,
+            "n_pages": 3,
+            "index_topk": 512,
+            "c128_cols": 64,
+            "vocab": 64,
+            "n_slots": 4,
+            "table_rows0": 96,
+            "table_rows1": 96,
+            "row_stride": 8,
+        },
+        {"rows_per_request": 6, "image_tokens": True, "tp_size": 4},
+        "row_major",
+    ),
+)
+
+# DeepSeek-V4.1-Flash's DSpark draft step from its last stage to the ids to verify on every rank of four, its
+# vocabulary shrunk
+SMALL_POINTS += (
+    _dsv41(
+        "draft_tail",
+        {"n_tokens": 5, "n_seqs": 1, "gamma": 5, "block": 5, "vocab": 256, "shard": 64, "dim": 256},
+        {"tp_size": 4},
+        "row_major",
+    ),
 )

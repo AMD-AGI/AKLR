@@ -24,6 +24,14 @@ from aklr.plugins.sglang.layers.moe_topk.reference import DeepseekV4RouterRefere
 
 __all__ = [
     "DRAFT_STAGES",
+    "ENGRAM_BLOCK",
+    "ENGRAM_COLS",
+    "ENGRAM_DIM",
+    "ENGRAM_HEADS",
+    "ENGRAM_K",
+    "ENGRAM_LAYERS",
+    "ENGRAM_N",
+    "ENGRAM_NGRAM",
     "HC",
     "HIDDEN",
     "INDEX_DIM",
@@ -36,16 +44,23 @@ __all__ = [
     "TOPK",
     "AttnFfnReference",
     "AttnFrontReference",
-    "CompressIndexLayerReference",
     "CompressAttnFrontReference",
+    "CompressIndexLayerReference",
+    "DraftTailReference",
+    "EngramKvReference",
     "IndexAttnFfnReference",
     "IndexLayerReference",
     "IndexLogitsReference",
     "IndexQueryAttnFrontReference",
     "IndexWalkPlanReference",
     "LayerReference",
+    "MarkovBlockReference",
     "PostCombineReference",
     "PostGateReference",
+    "TargetEndReference",
+    "TargetTailReference",
+    "VerifyHeadReference",
+    "VerifyStartReference",
     "walk_plan",
 ]
 
@@ -1302,8 +1317,6 @@ class PostGateReference(OpReference):
 
 # ---------------------------------------------------------------- the DSpark draft's Markov block
 
-__all__ += ["MarkovBlockReference"]
-
 _WORD = 0xFFFFFFFF
 # Philox4x32-10: the multipliers of counter words 0 and 2, and the key's increments a round
 _PHILOX_MULTIPLIERS = (0xD2511F53, 0xCD9E8D57)
@@ -1394,19 +1407,6 @@ ENGRAM_K = ENGRAM_COLS * ENGRAM_DIM  # wkv's input: a token's rows, flat
 ENGRAM_N = (HC + 1) * HIDDEN  # wkv's output: a key per stream, then the value
 ENGRAM_BLOCK = 32  # a table row's values an E8M0 scale (FP8_BLOCK_SIZE)
 
-__all__ += [
-    "ENGRAM_BLOCK",
-    "ENGRAM_COLS",
-    "ENGRAM_DIM",
-    "ENGRAM_HEADS",
-    "ENGRAM_K",
-    "ENGRAM_LAYERS",
-    "ENGRAM_N",
-    "ENGRAM_NGRAM",
-    "EngramKvReference",
-    "VerifyHeadReference",
-]
-
 
 def _verify_hash_ids(call):
     """SGLang's MODE_VERIFY Engram hash ids [T, layers, (n - 1) * heads] (EngramHasher._torch_hash_ids, then
@@ -1472,3 +1472,153 @@ class EngramKvReference(DistOpReference):
             for c in calls
         ]
         return {"out": _bf(torch.cat(cols, -1))}
+
+
+# ---------------------------------------------------------------- a DSpark verify step's end
+class TargetTailReference(DistOpReference):
+    """post_combine's streams and combine, normed; the target's argmax and the accept follow from the op's own
+    ``hidden``: its check makes them (``_accepted``), so an index is compared with the one of the same logits."""
+
+    def reference(self, calls, rank):
+        """residual_out and hidden; and what ``check`` needs of the calls: ``step``, this rank's, and ``heads``, every
+        rank's LM head and padding."""
+        call = calls[rank]
+        streams = _settled(call)
+        combined = _combined(streams, call["pre"]).float()
+        rms = torch.rsqrt(combined.square().mean(-1, keepdim=True) + call["norm_eps"])
+        # what the op writes in place is read before it runs
+        step = {k: v.clone() if isinstance(v, torch.Tensor) and k in _ACCEPT else v for k, v in call.items()}
+        out = {
+            "residual_out": streams,
+            "hidden": _bf(combined * rms * call["norm_weight"].float()),
+            "step": step,
+            "heads": [(c["lm_head_weight"], c.get("pad", 0) if c is calls[-1] else 0) for c in calls],
+        }
+        # the tensors the step's accept writes: check's, off the op's hidden
+        return {**out, **_accepted(out["hidden"], out)}
+
+    def check(self, outputs, expected, schema):
+        return super().check(outputs, {**expected, **_accepted(outputs["hidden"], expected)}, schema)
+
+
+# the accept's inputs
+_ACCEPT = (
+    "candidates", "seq_lens", "verify_lens", "gate", "req_pool_indices", "history", "relay_seq_lens", "relay_tokens",
+    "simulated_correct_len",
+)  # fmt: skip
+
+
+def _accepted(hidden, expected):
+    """target_predict, every rank's logits (torch.matmul's in bf16, as SGLang's LM head) in torch.argmax's order: a
+    NaN first, then the greater, then the lower index; and dspark_verify_tail's outputs of it."""
+    from aklr.plugins.sglang.speculative.dspark.reference import VerifyTailReference
+
+    keys, start, ids = [], 0, []
+    for weight, pad in expected["heads"]:
+        valid = weight.shape[0] - pad
+        keys.append(torch.matmul(hidden.to(weight.dtype), weight.to(hidden.device).T)[:, :valid].float())
+        ids.append(torch.arange(start, start + valid, device=hidden.device))
+        start += weight.shape[0]
+    step = expected["step"]
+    target = _pick(torch.cat(keys, 1), torch.cat(ids)).view_as(step["candidates"])
+    accept = {k: step.get(k) for k in _ACCEPT}
+    return {"target_predict": target, **VerifyTailReference().reference(target_predict=target, **accept)}
+
+
+# ---------------------------------------------------------------- the same with the draft's KV
+class TargetEndReference(TargetTailReference):
+    """deepseek_v41_flash_target_tail's, then deepseek_v41_draft_inject's reference on the rows its accept commits: the
+    check makes both off the op's own ``hidden``, and compares the pools by their decoded records."""
+
+    def reference(self, calls, rank):
+        """The tail's tensors, the stages' pools and slots; and what ``check`` needs: ``inject``, the inject's call but
+        for the committed lengths, its pools as they were before the op."""
+        from aklr.plugins.sglang.models.deepseek_v41.reference import DraftInjectReference, draft_kv
+
+        call = {**calls[rank], "hidden": calls[rank]["captured"], "eps": calls[rank]["kv_eps"]}
+        pools = {k: v.clone() for k, v in call.items() if k.startswith("swa_cache_")}
+        out = super().reference(calls, rank)
+        out["inject"] = {**call, **pools, **draft_kv(call)}
+        committed = {"commit_lens": out["gated_commit_lens"]}
+        return {**out, **DraftInjectReference().reference(**{**out["inject"], **committed})}
+
+    def check(self, outputs, expected, schema):
+        from aklr.plugins.sglang.models.deepseek_v41.reference import DraftInjectReference
+
+        expected = {**expected, **_accepted(outputs["hidden"], expected)}
+        committed = {"commit_lens": expected["gated_commit_lens"]}
+        expected |= DraftInjectReference().reference(**{**expected["inject"], **committed})
+        return DraftInjectReference().check(outputs, expected, schema)
+
+
+# ---------------------------------------------------------------- a DSpark draft step's end
+class DraftTailReference(DistOpReference):
+    """post_combine's streams and combine, normed; the block's tokens follow from the op's own ``hidden``: its check
+    makes them (``_drafted``), so a token is compared with the one of the same logits."""
+
+    def reference(self, calls, rank):
+        """residual_out, combined and hidden; and what ``check`` needs of the calls: ``ranks``, each rank's
+        arguments of the Markov block."""
+        call = calls[rank]
+        streams = _settled(call)
+        combined = _combined(streams, call["pre"])
+        rms = torch.rsqrt(combined.float().square().mean(-1, keepdim=True) + call["norm_eps"])
+        # the op advances the noise in place: it is read before it runs
+        ranks = [{k: c[k] for k in _DRAFTED} | {"noise_offset": c["noise_offset"].clone()} for c in calls]
+        out = {
+            "residual_out": streams,
+            "combined": combined,
+            "hidden": _bf(combined.float() * rms * call["norm_weight"].float()),
+            "ranks": ranks,
+            "rank": rank,
+        }
+        return {**out, **_drafted(out["hidden"], out)}
+
+    def check(self, outputs, expected, schema):
+        drafted = _drafted(outputs["hidden"], expected)
+        # a greedy sequence's step logits are nobody's: the op may leave them unwritten
+        greedy = expected["ranks"][expected["rank"]]["temperatures"] == 0
+        drafted["step_logits"] = torch.where(
+            greedy[:, None, None], outputs["step_logits"], drafted["step_logits"]
+        )
+        return super().check(outputs, {**expected, **drafted}, schema)
+
+
+# the Markov block's arguments beside the base logits
+_DRAFTED = ("lm_head_weight", "markov_w1", "markov_w2", "draft_block_ids", "temperatures", "noise_key")
+
+
+def _drafted(hidden, expected):
+    """tokens, step_logits and noise_offset: deepseek_v41_flash_markov_block's on every rank's base logits,
+    torch.matmul's in bf16 of ``hidden``, as SGLang's LM head; block_ids: the anchors, then the tokens."""
+    ranks = []
+    for call in expected["ranks"]:
+        weight = call["lm_head_weight"].to(hidden.device)
+        n = call["draft_block_ids"].shape[0]
+        logits = torch.matmul(hidden.to(weight.dtype), weight.T)
+        ranks.append({**call, "base_logits": logits.view(n, -1, logits.shape[-1])})
+    out = MarkovBlockReference().reference(ranks, expected["rank"])
+    anchors = ranks[expected["rank"]]["draft_block_ids"][:, :1]
+    return {**out, "block_ids": torch.cat([anchors, out["tokens"]], 1)}
+
+
+# ---------------------------------------------------------------- a DSpark verify step's start
+class VerifyStartReference(DistOpReference):
+    def reference(self, calls, rank):
+        """deepseek_v41_verify_metadata's tensors, row_values' padding zeros, the head's streams, and the Engram
+        layers' projection of the rows put together from every rank's own hash columns."""
+        from aklr.plugins.sglang.models.deepseek_v41.reference import VerifyMetadataReference
+
+        own = calls[rank]
+        out = VerifyMetadataReference().reference(**own)
+        pad = own["row_values"].shape[1] - own["input_ids"].shape[0]
+        out["row_values"] = torch.nn.functional.pad(out["row_values"], (0, pad))
+        mine = ENGRAM_COLS // len(calls)
+        parts = []
+        for r, call in enumerate(calls):
+            head = VerifyHeadReference().reference(**{**call, "req_slots": call["req_pool_indices"]})
+            parts.append(head["rows"][:, :, r * mine : (r + 1) * mine])
+            if r == rank:
+                out["streams"] = head["streams"]
+        x = torch.cat(parts, 2).flatten(2)
+        return {**out, **EngramKvReference().reference([{**call, "x": x} for call in calls], rank)}

@@ -1,0 +1,229 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_draft_head",
+  "contract_id": "deepseek_v41_draft_head@1.0",
+  "description": "The head of DeepSeek-V4.1-Flash's DSpark draft graph in one launch: deepseek_v41_draft_block_metadata's row_values (each row zero-padded to row_stride = ceil_div(n_tokens, 4) * 4 so every row begins at a 16-byte offset), swa_page_indices and page_table, and streams[r, s] = embedding[input_ids[r]] for each of the four mHC residual streams s in 0..3.",
+  "op_type": "deepseek_v41",
+  "axes": {
+    "n_requests": {
+      "type": "var",
+      "description": "Requests in the step."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in the step: rows_per_request a request."
+    },
+    "n_req_slots": {
+      "type": "var",
+      "description": "Rows of req_to_token: the request slots."
+    },
+    "max_context": {
+      "type": "var",
+      "description": "Columns of req_to_token: a request slot's positions."
+    },
+    "n_full_slots": {
+      "type": "var",
+      "description": "Slots of the full pool, a SWA slot each."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of 256 positions in a request slot."
+    },
+    "vocab": {
+      "type": "var",
+      "description": "Rows of the embedding table: the vocabulary."
+    },
+    "row_stride": {
+      "type": "var",
+      "description": "The padded width of row_values: n_tokens rounded up to a multiple of 4 (16 bytes)."
+    },
+    "swa_cols": {
+      "type": "const",
+      "value": 192,
+      "description": "The SWA window's width: the window and the block, padded to a multiple of 64."
+    }
+  },
+  "attrs": {
+    "rows_per_request": 5
+  },
+  "inputs": {
+    "seq_lens": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "max_context - rows_per_request",
+        "distinct": false
+      },
+      "description": "Each request's committed tokens, the block's prefix."
+    },
+    "req_pool_indices": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_req_slots - 1",
+        "distinct": false
+      },
+      "description": "Each request's slot: its row of req_to_token."
+    },
+    "out_cache_loc": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_full_slots - 1",
+        "distinct": false
+      },
+      "description": "Each row's slot in the full pool, the KV it writes."
+    },
+    "req_to_token": {
+      "shape": [
+        "n_req_slots",
+        "max_context"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_full_slots - 1",
+        "distinct": false
+      },
+      "description": "sglang's req_to_token: each request slot's full pool slot per position."
+    },
+    "full_to_swa": {
+      "shape": [
+        "n_full_slots"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_full_slots - 1",
+        "distinct": false
+      },
+      "description": "sglang's full_to_swa_index_mapping: a full pool slot's SWA slot."
+    },
+    "input_ids": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "vocab - 1",
+        "distinct": false
+      },
+      "description": "Each row's token id."
+    },
+    "embedding": {
+      "shape": [
+        "vocab",
+        5120
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The whole token embedding table."
+    }
+  },
+  "outputs": {
+    "row_values": {
+      "shape": [
+        4,
+        "row_stride"
+      ],
+      "dtype": "int32",
+      "description": "Each row's lengths, position and SWA write slot, by the description's order, zero-padded to row_stride."
+    },
+    "swa_page_indices": {
+      "shape": [
+        "n_tokens",
+        "swa_cols"
+      ],
+      "dtype": "int32",
+      "description": "Each row's SWA window and block."
+    },
+    "page_table": {
+      "shape": [
+        "n_tokens",
+        "n_pages"
+      ],
+      "dtype": "int32",
+      "description": "page_table_from_req_to_token's: each row's request slot at every 256th position, floor-divided by 256."
+    },
+    "streams": {
+      "shape": [
+        "n_tokens",
+        4,
+        5120
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's token embedding in each of the four mHC residual streams."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_requests": 1,
+        "n_tokens": 5,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "vocab": 129280,
+        "row_stride": 8
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hsaco",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.15"
+    },
+    "author": "Gemini 4 Carbon",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "codeobjects.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\"\"\"draft_head.hsaco, zlib and base64, built from source.py's HIP_SOURCE by its HIPCC; sha256 d64019ea6712263b23622730a3d92c350133931d8a88155014fa364a4c86716f.\"\"\"\n\nCODE = (\n    \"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\"\n    \"8gMPkf8XF+hkUA==\"\n)\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\"\"\"deepseek_v41_draft_head (``run``): the DSpark draft graph head in one launch on gfx950 (source.py's HIP_SOURCE,\nbuilt into codeobjects.py's code object).\n\n16 workgroups of 256 threads write deepseek_v41_draft_block_metadata's row_values (with each row zero-padded to a\nmultiple of 4 elements so every row starts at a 16-byte aligned address), swa_page_indices and page_table, and gather\neach row's bfloat16 token embedding once into all four mHC residual streams [n_tokens, 4, 5120].\"\"\"\n\nimport base64\nimport struct\nimport zlib\n\nimport torch\n\nfrom aklr.core.jit import hsaco\n\nfrom .codeobjects import CODE\n\n_KERNEL = hsaco.Kernel(zlib.decompress(base64.b64decode(CODE)), \"dhead_kernel\")\nGROUPS = 16\nTHREADS = 256\n# DheadCall: 11 pointers, 2 int64s (r2t_stride, map_n), 8 uint32s\n_ARGS = struct.Struct(\"<11Q2q8I\")\n\n\ndef run(\n    *,\n    seq_lens,\n    req_pool_indices,\n    out_cache_loc,\n    req_to_token,\n    full_to_swa,\n    input_ids,\n    embedding,\n    row_values,\n    page_table,\n    rows_per_request,\n    swa_page_indices,\n    streams,\n):\n    \"\"\"deepseek_v41_draft_head: draft metadata (16-byte aligned row_values, swa_page_indices, page_table) and streams.\"\"\"\n    flags = (\n        (1 if seq_lens.dtype == torch.int32 else 0)\n        | (2 if out_cache_loc.dtype == torch.int64 else 0)\n        | (4 if input_ids.dtype == torch.int32 else 0)\n    )\n    kernarg = _ARGS.pack(\n        seq_lens.data_ptr(),\n        req_pool_indices.data_ptr(),\n        out_cache_loc.data_ptr(),\n        req_to_token.data_ptr(),\n        full_to_swa.data_ptr(),\n        input_ids.data_ptr(),\n        embedding.data_ptr(),\n        row_values.data_ptr(),\n        swa_page_indices.data_ptr(),\n        page_table.data_ptr(),\n        streams.data_ptr(),\n        req_to_token.stride(0),\n        full_to_swa.shape[0],\n        seq_lens.shape[0],\n        out_cache_loc.shape[0],\n        rows_per_request,\n        row_values.shape[1],\n        swa_page_indices.shape[1],\n        page_table.shape[1],\n        flags,\n        GROUPS,\n    )\n    _KERNEL.launch((GROUPS,), (THREADS,), kernarg, device=out_cache_loc.device)\n"
+      },
+      {
+        "path": "source.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\"\"\"The device code of codeobjects.py's code object, readable: HIP_SOURCE (draft_head.hip), built by HIPCC.\"\"\"\n\nHIPCC = (\n    \"hipcc --genco --no-gpu-bundle-output --offload-arch=gfx950 -O3 -std=c++17 -ffp-contract=\"\n    \"off -o draft_head.hsaco draft_head.hip\"\n)\n\nHIP_SOURCE = r'''// SPDX-License-Identifier: MIT\n// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n// DeepSeek-V4.1-Flash's DSpark draft graph head in one launch of 16 workgroups of 256 threads on gfx950:\n// deepseek_v41_draft_block_metadata's row_values (with each row zero-padded to a 16-byte aligned stride),\n// swa_page_indices and page_table, and each row's token embedding gathered into all four mHC residual\n// streams.\n\n#include <hip/hip_runtime.h>\n#include <cstdint>\n\nnamespace {\n\nconstexpr uint32_t THREADS = 256;\nconstexpr uint32_t HIDDEN = 5120;\nconstexpr uint32_t HC_MULT = 4;\nconstexpr int32_t SWA_WINDOW = 128;\nconstexpr uint32_t PAGE_SHIFT = 8;                    // PAGE_SIZE = 256\nconstexpr uint32_t EMBED_CHUNKS = (HIDDEN * 2) / 16;  // 640 uint4 (16-byte) chunks per 5120-bf16 row\n\nstruct DheadCall {\n  const void* seq_lens;          // [n_requests] int64 or int32\n  const void* req_pool_indices;  // [n_requests] int64 or int32\n  const void* out_cache_loc;     // [n_tokens] int32 or int64\n  const int32_t* req_to_token;   // [n_req_slots, max_context] int32 (row stride r2t_stride)\n  const int64_t* full_to_swa;    // [n_full_slots] int64\n  const void* input_ids;         // [n_tokens] int64 or int32\n  const uint4* embed_table;      // [vocab_size, 5120] bf16 as [vocab_size * 640] uint4\n  int32_t* row_values;           // [4, rv_stride] int32, rv_stride = (n_tokens + 3) & ~3\n  int32_t* swa_page_indices;     // [n_tokens, swa_cols] int32\n  int32_t* page_table;           // [n_tokens, n_pages] int32\n  uint4* embeds;                 // [n_tokens, 4, 5120] bf16 as [n_tokens * 4 * 640] uint4\n  int64_t r2t_stride;\n  int64_t map_n;\n  uint32_t n_requests;\n  uint32_t n_tokens;\n  uint32_t rows_per_request;\n  uint32_t rv_stride;\n  uint32_t swa_cols;\n  uint32_t n_pages;\n  uint32_t flags;  // bit0: seq_lens/req_pool_indices are int32; bit1: out_cache_loc is int64; bit2: input_ids\n                   // is int32\n  uint32_t n_groups;\n};\n\n__device__ __forceinline__ int64_t load_int(const void* ptr, uint32_t idx, uint32_t is_i32) {\n  if (is_i32) {\n    return static_cast<int64_t>(static_cast<const int32_t*>(ptr)[idx]);\n  }\n  return static_cast<const int64_t*>(ptr)[idx];\n}\n\n__device__ __forceinline__ int64_t load_loc(const void* ptr, uint32_t idx, uint32_t is_i64) {\n  if (is_i64) {\n    return static_cast<const int64_t*>(ptr)[idx];\n  }\n  return static_cast<int64_t>(static_cast<const int32_t*>(ptr)[idx]);\n}\n\n}  // namespace\n\nextern \"C\" __global__ __attribute__((amdgpu_flat_work_group_size(THREADS, THREADS))) void dhead_kernel(\n    const DheadCall p) {\n  const uint32_t g = blockIdx.x;\n  const uint32_t G = p.n_groups;\n  const uint32_t tid = threadIdx.x;\n  const uint32_t total_threads = G * THREADS;\n  const uint32_t gtid = g * THREADS + tid;\n\n  const uint32_t req_i32 = p.flags & 1u;\n  const uint32_t loc_i64 = p.flags & 2u;\n  const uint32_t ids_i32 = p.flags & 4u;\n\n  // 1. Broadcast embedding lookup: read each token's [5120] bf16 row once as 640 uint4s\n  //    and write into all 4 residual streams [n_tokens, 4, 5120] bf16.\n  const uint32_t total_emb = p.n_tokens * EMBED_CHUNKS;\n  for (uint32_t idx = gtid; idx < total_emb; idx += total_threads) {\n    const uint32_t q = idx / EMBED_CHUNKS;\n    const uint32_t c = idx - q * EMBED_CHUNKS;\n    const int64_t tok = load_int(p.input_ids, q, ids_i32);\n    const int64_t src_off = tok * static_cast<int64_t>(EMBED_CHUNKS) + static_cast<int64_t>(c);\n    const uint4 val = p.embed_table[src_off];\n    uint4* dst = p.embeds + static_cast<uint64_t>(q) * (HC_MULT * EMBED_CHUNKS) + c;\n    dst[0 * EMBED_CHUNKS] = val;\n    dst[1 * EMBED_CHUNKS] = val;\n    dst[2 * EMBED_CHUNKS] = val;\n    dst[3 * EMBED_CHUNKS] = val;\n  }\n\n  // 2. Per-row scalar metadata (row_values[0..3, q]) and SWA window (swa_page_indices[q, 0..swa_cols)).\n  const uint32_t qo = p.rows_per_request;\n  const uint32_t rv_s = p.rv_stride;\n  const uint32_t tw = p.swa_cols;\n  if (g == 0u && tid < rv_s - p.n_tokens) {\n    const uint32_t col = p.n_tokens + tid;\n    p.row_values[0 * rv_s + col] = 0;\n    p.row_values[1 * rv_s + col] = 0;\n    p.row_values[2 * rv_s + col] = 0;\n    p.row_values[3 * rv_s + col] = 0;\n  }\n  for (uint32_t q = g; q < p.n_tokens; q += G) {\n    const uint32_t b = q / qo;\n    const uint32_t r_in_blk = q - b * qo;\n    const int64_t rp = load_int(p.req_pool_indices, b, req_i32);\n    const int64_t seq = load_int(p.seq_lens, b, req_i32);\n    const int32_t casual = static_cast<int32_t>(seq + static_cast<int64_t>(r_in_blk) + 1);\n    const int64_t prefix = static_cast<int64_t>(static_cast<int32_t>(seq + 1)) - 1;\n    const int32_t cl = static_cast<int32_t>(prefix < SWA_WINDOW ? prefix : SWA_WINDOW);\n    const int32_t cl_plus_qo = cl + static_cast<int32_t>(qo);\n\n    if (tid == 0) {\n      int64_t loc = load_loc(p.out_cache_loc, q, loc_i64);\n      if (loc < 0) loc += p.map_n;\n      const int32_t sl = static_cast<int32_t>(p.full_to_swa[loc]);\n      p.row_values[0 * rv_s + q] = casual;\n      p.row_values[1 * rv_s + q] = casual - 1;\n      p.row_values[2 * rv_s + q] = cl_plus_qo;\n      p.row_values[3 * rv_s + q] = sl;\n    }\n\n    const int32_t* r2t_row = p.req_to_token + rp * p.r2t_stride;\n    int32_t* swa_row = p.swa_page_indices + static_cast<uint64_t>(q) * tw;\n    const uint32_t blk_base = b * qo;\n    for (uint32_t k = tid; k < tw; k += THREADS) {\n      const int32_t ki = static_cast<int32_t>(k);\n      int32_t val = -1;\n      if (ki < cl) {\n        int32_t src_col = (SWA_WINDOW - cl) + ki;\n        if (src_col < 0) src_col = 0;\n        if (src_col > SWA_WINDOW - 1) src_col = SWA_WINDOW - 1;\n        int64_t off = prefix - SWA_WINDOW + src_col;\n        if (off < 0) off = 0;\n        int64_t win_full = static_cast<int64_t>(r2t_row[off]);\n        if (win_full < 0) win_full += p.map_n;\n        val = static_cast<int32_t>(p.full_to_swa[win_full]);\n      } else if (ki >= cl && ki < cl_plus_qo) {\n        int32_t bcol = ki - cl;\n        if (bcol < 0) bcol = 0;\n        int64_t blk_full = load_loc(p.out_cache_loc, blk_base + static_cast<uint32_t>(bcol), loc_i64);\n        if (blk_full < 0) blk_full += p.map_n;\n        val = static_cast<int32_t>(p.full_to_swa[blk_full]);\n      }\n      swa_row[k] = val;\n    }\n  }\n\n  // 3. Page table: all qo rows of request b share the exact same page_table row:\n  //    page_table[b * qo + r, col] = req_to_token[req_pool_indices[b], col * 256] >> 8.\n  const uint64_t n_pages = p.n_pages;\n  const uint64_t total_req_pages = static_cast<uint64_t>(p.n_requests) * n_pages;\n  for (uint64_t idx = gtid; idx < total_req_pages; idx += total_threads) {\n    const uint32_t b = (p.n_requests == 1u) ? 0u : static_cast<uint32_t>(idx / n_pages);\n    const uint64_t col = (p.n_requests == 1u) ? idx : (idx - static_cast<uint64_t>(b) * n_pages);\n    const int64_t rp = load_int(p.req_pool_indices, b, req_i32);\n    const int32_t pq = p.req_to_token[rp * p.r2t_stride + (col << PAGE_SHIFT)] >> PAGE_SHIFT;\n    int32_t* pt_col = p.page_table + static_cast<uint64_t>(b * qo) * n_pages + col;\n    if (qo == 5u) {\n      pt_col[0 * n_pages] = pq;\n      pt_col[1 * n_pages] = pq;\n      pt_col[2 * n_pages] = pq;\n      pt_col[3 * n_pages] = pq;\n      pt_col[4 * n_pages] = pq;\n    } else {\n      for (uint32_t r = 0; r < qo; ++r) {\n        pt_col[static_cast<uint64_t>(r) * n_pages] = pq;\n      }\n    }\n  }\n}\n'''\n"
+      }
+    ]
+  }
+}

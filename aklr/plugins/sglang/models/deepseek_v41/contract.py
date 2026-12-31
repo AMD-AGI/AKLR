@@ -15,9 +15,11 @@
   quantized per 32 columns to fp8 e4m3 with a ue8m0 scale, wo_b's operand;
 - DeepSeek-V4.1-Flash's DSpark step on the dsv4 HIP radix backend: a verify's and a draft block's attention
   metadata with their SWA write slots, each in one launch where sglang runs tens
-  (``make_forward_metadata_from_raw_verify``, ``init_forward_metadata_dspark_draft_block``), and a verify's
-  committed KV into the three draft stages' SWA caches in one launch (sglang's ``committed_swa_locations`` and a
-  ``fused_k_norm_rope_flashmla`` per stage)."""
+  (``make_forward_metadata_from_raw_verify``, ``init_forward_metadata_dspark_draft_block``; for a 5-row draft graph
+  with the draft monokernel, ``deepseek_v41_draft_head`` also writes its 16 B-aligned row values and broadcast token
+  embeddings in that launch), and a verify's committed KV into the three draft stages' SWA caches in one launch
+  (sglang's ``committed_swa_locations`` and a ``fused_k_norm_rope_flashmla`` per stage); on gfx950 also from the
+  target hidden itself, main_proj, main_norm and the stages' wkv in that launch, main_proj split over the TP group."""
 
 from __future__ import annotations
 
@@ -25,15 +27,20 @@ from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     Deepseekv4Fp8KvCacheDistribution,
     Deepseekv4KvPages,
+    DrawnIntRangeDistribution,
     DType,
     FiniteDistribution,
     IntRangeDistribution,
+    LecunNormalDistribution,
     LogUniformDistribution,
+    Preshuffle,
     SqnrBound,
     StridedRows,
     ToleranceBound,
 )
 from aklr.core.contract.spec import (
+    CompareSpec,
+    DeterminismLevel,
     DTypeSpec,
     LayoutFact,
     LayoutVariant,
@@ -46,6 +53,8 @@ from aklr.core.contract.spec import (
 )
 from aklr.plugins.sglang.models.deepseek_v41.baseline import (
     DraftBlockMetadataBaseline,
+    DraftCommitBaseline,
+    DraftHeadBaseline,
     DraftInjectBaseline,
     HcBoundaryBaseline,
     HcSinkhornBaseline,
@@ -53,9 +62,13 @@ from aklr.plugins.sglang.models.deepseek_v41.baseline import (
     WoAMxfp8Baseline,
 )
 from aklr.plugins.sglang.models.deepseek_v41.reference import (
+    DRAFT_HIDDEN,
+    DRAFT_KV,
     DRAFT_STAGES,
     RECORD,
     DraftBlockMetadataReference,
+    DraftCommitReference,
+    DraftHeadReference,
     DraftInjectReference,
     HcBoundaryReference,
     HcSinkhornReference,
@@ -66,6 +79,8 @@ from aklr.plugins.sglang.models.deepseek_v41.reference import (
 __all__ = [
     "CONTRACTS",
     "DEEPSEEK_V41_DRAFT_BLOCK_METADATA",
+    "DEEPSEEK_V41_DRAFT_COMMIT",
+    "DEEPSEEK_V41_DRAFT_HEAD",
     "DEEPSEEK_V41_DRAFT_INJECT",
     "DEEPSEEK_V41_HC_BOUNDARY",
     "DEEPSEEK_V41_HC_BOUNDARY_POST",
@@ -545,6 +560,64 @@ DEEPSEEK_V41_DRAFT_BLOCK_METADATA = OpContract(
     baseline=DraftBlockMetadataBaseline(),
 )
 
+DEEPSEEK_V41_DRAFT_HEAD = OpContract(
+    contract_id="deepseek_v41_draft_head@1.0",
+    description=(
+        "The head of DeepSeek-V4.1-Flash's DSpark draft graph in one launch: deepseek_v41_draft_block_metadata's "
+        "row_values (each row zero-padded to row_stride = ceil_div(n_tokens, 4) * 4 so every row begins at a 16-byte "
+        "offset), swa_page_indices and page_table, and streams[r, s] = embedding[input_ids[r]] for each of the four "
+        "mHC residual streams s in 0..3."
+    ),
+    op_type="deepseek_v41",
+    axes={
+        **_STEP_AXES,
+        "vocab": axis("Rows of the embedding table: the vocabulary.", 1, 2**20, is_var=True, any_size=True),
+        "row_stride": axis(
+            "The padded width of row_values: n_tokens rounded up to a multiple of 4 (16 bytes).",
+            4,
+            2**13,
+            multiple_of=4,
+            is_var=True,
+        ),
+        "swa_cols": DEEPSEEK_V41_DRAFT_BLOCK_METADATA.axes["swa_cols"],
+    },
+    attrs=_rows_per_request("A request's rows in the draft block.", 5),
+    constraints=(*_STEP_CONSTRAINTS, "row_stride == ceil_div(n_tokens, 4) * 4"),
+    inputs={
+        **_step_inputs("committed tokens, the block's prefix"),
+        "input_ids": TensorSpec(
+            description="Each row's token id.",
+            shape=("n_tokens",),
+            dtype=_REQUEST_INT,
+            distribution=IntRangeDistribution(lo=0, hi="vocab - 1"),
+        ),
+        "embedding": TensorSpec(
+            description="The whole token embedding table.",
+            shape=("vocab", DRAFT_HIDDEN),
+            dtype=_BF16,
+            distribution=_FINITE,
+            lifetime="weight",
+        ),
+    },
+    outputs={
+        "row_values": _exact(
+            "Each row's lengths, position and SWA write slot, by the description's order, zero-padded to row_stride.",
+            (4, "row_stride"),
+        ),
+        "swa_page_indices": _exact("Each row's SWA window and block.", ("n_tokens", "swa_cols")),
+        "page_table": _PAGE_TABLE,
+        "streams": _exact(
+            "Each row's token embedding in each of the four mHC residual streams.",
+            ("n_tokens", 4, DRAFT_HIDDEN),
+            _BF16,
+        ),
+    },
+    layout_variants=_ROW_MAJOR,
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=DraftHeadReference(),
+    baseline=DraftHeadBaseline(),
+)
+
 # --- DSpark commit KV inject ----------------------------------------------------------------------------------
 
 
@@ -581,6 +654,8 @@ _DRAFT_SWA = TensorSpec(
     # the reference's check decodes the records the rows wrote and compares their values
     error_bounds=_EXACT,
 )
+
+_DRAFT_KVS = tuple(f"kv_{s}" for s in range(DRAFT_STAGES))
 
 DEEPSEEK_V41_DRAFT_INJECT = OpContract(
     contract_id="deepseek_v41_draft_inject@1.0",
@@ -676,6 +751,105 @@ DEEPSEEK_V41_DRAFT_INJECT = OpContract(
     baseline=DraftInjectBaseline(),
 )
 
+# --- DSpark commit: the target hidden into the stages' KV -----------------------------------------------------
+
+_FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
+_CODES = DTypeSpec(any_of=(DType.UINT8,))
+# an E8M0 scale code: any finite one (255 is NaN); drawn around 2^0, as the checkpoint's are
+_E8M0 = DrawnIntRangeDistribution(lo=0, hi=254, draw_lo=120, draw_hi=127)
+
+
+def _mxfp8_weight(name: str, what: str, rows: int, cols: int) -> dict[str, TensorSpec]:
+    """A replicated MXFP8 linear's E4M3 weight and the E8M0 codes of its 32 x 32 blocks."""
+    return {
+        name: TensorSpec(
+            description=f"{what}'s weight.",
+            shape=(rows, cols),
+            dtype=_FP8,
+            distribution=LecunNormalDistribution(fan_in=cols),
+            lifetime="weight",
+            shared=True,
+        ),
+        f"{name}_scale": TensorSpec(
+            description=f"{what}'s E8M0 scale code per 32 x 32 block.",
+            shape=(rows // 32, cols // 32),
+            dtype=_CODES,
+            distribution=_E8M0,
+            lifetime="weight",
+            shared=True,
+        ),
+    }
+
+
+DEEPSEEK_V41_DRAFT_COMMIT = OpContract(
+    contract_id="deepseek_v41_draft_commit@1.0",
+    description=(
+        "A DSpark verify's committed target hidden into every draft stage's SWA cache, in one launch on each rank "
+        "of the TP group: main_x = main_norm(main_proj(hidden)), kv = wkv(main_x), a stage's kv_s its 512 columns "
+        "from s * 512, then deepseek_v41_draft_inject on them. main_proj and wkv are MXFP8 linears: the input to "
+        "E4M3 at a 32-group's E8M0 scale ceil(log2(max(amax, 1e-30) / 448)), times the E4M3 weight at its 32 x 32 "
+        "block's scale, summed in f32, rounded once to bf16. main_norm is the RMS norm over the row times its "
+        "weight, bf16. Every rank holds the whole weights and writes every record; the ranks may share main_proj."
+    ),
+    op_type="deepseek_v41",
+    axes={
+        "n_tokens": axis("Rows in this call: the verify's tokens.", 1, 16, is_var=True),
+        "n_requests": DEEPSEEK_V41_DRAFT_INJECT.axes["n_requests"],
+        "n_positions": DEEPSEEK_V41_DRAFT_INJECT.axes["n_positions"],
+        "n_swa_pages": DEEPSEEK_V41_DRAFT_INJECT.axes["n_swa_pages"],
+        "swa_page": DEEPSEEK_V41_DRAFT_INJECT.axes["swa_page"],
+        "n_full_slots": DEEPSEEK_V41_DRAFT_INJECT.axes["n_full_slots"],
+    },
+    attrs={
+        **DEEPSEEK_V41_DRAFT_INJECT.attrs,
+        "tp_size": attr("Ranks of the TP group.", 4, default=4, param_name="tp_size"),
+    },
+    constraints=DEEPSEEK_V41_DRAFT_INJECT.constraints,
+    inputs={
+        "hidden": TensorSpec(
+            description="Each row's captured hidden states of the target's layers the draft reads, one after another.",
+            shape=("n_tokens", DRAFT_STAGES * DRAFT_HIDDEN),
+            dtype=_BF16,
+            distribution=_FINITE,
+            shared=True,
+        ),
+        **_mxfp8_weight("main_proj", "main_proj", DRAFT_HIDDEN, DRAFT_STAGES * DRAFT_HIDDEN),
+        "main_norm_weight": TensorSpec(
+            description="main_norm's weight.",
+            shape=(DRAFT_HIDDEN,),
+            dtype=_BF16,
+            distribution=_FINITE,
+            lifetime="weight",
+            shared=True,
+        ),
+        **_mxfp8_weight(
+            "wkv", "The stages' wkv, one stage's rows after another", DRAFT_STAGES * DRAFT_KV, DRAFT_HIDDEN
+        ),
+        **{k: v for k, v in DEEPSEEK_V41_DRAFT_INJECT.inputs.items() if k not in _DRAFT_KVS},
+        "main_eps": ScalarSpec(
+            description="main_norm's epsilon.", dtype=DType.FLOAT32, interval=(0.0, 1.0), default=1e-20
+        ),
+    },
+    outputs=DEEPSEEK_V41_DRAFT_INJECT.outputs,
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_layout_facts("row_major")),
+            "shuffled_16x16": LayoutVariant(
+                layouts={
+                    "main_proj": Preshuffle(tile=(16, 16)),
+                    "wkv": Preshuffle(tile=(16, 16)),
+                    **{f"swa_cache_{s}": Deepseekv4KvPages() for s in range(DRAFT_STAGES)},
+                },
+                detect_facts=_layout_facts("shuffled_16x16"),
+            ),
+        }
+    ),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    ranks="tp_size",
+    reference=DraftCommitReference(),
+    baseline=DraftCommitBaseline(),
+)
+
 CONTRACTS = (
     DEEPSEEK_V41_HC_BOUNDARY,
     DEEPSEEK_V41_HC_BOUNDARY_POST,
@@ -683,5 +857,7 @@ CONTRACTS = (
     DEEPSEEK_V41_WO_A_MXFP8,
     DEEPSEEK_V41_VERIFY_METADATA,
     DEEPSEEK_V41_DRAFT_BLOCK_METADATA,
+    DEEPSEEK_V41_DRAFT_HEAD,
     DEEPSEEK_V41_DRAFT_INJECT,
+    DEEPSEEK_V41_DRAFT_COMMIT,
 )

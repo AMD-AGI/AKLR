@@ -24,14 +24,21 @@ __all__ = [
     "AttnFrontBaseline",
     "CompressAttnFrontBaseline",
     "CompressIndexLayerBaseline",
+    "DraftTailBaseline",
+    "EngramKvBaseline",
     "IndexAttnFfnBaseline",
     "IndexLayerBaseline",
     "IndexLogitsBaseline",
     "IndexQueryAttnFrontBaseline",
     "IndexWalkPlanBaseline",
     "LayerBaseline",
+    "MarkovBlockBaseline",
     "PostCombineBaseline",
     "PostGateBaseline",
+    "TargetEndBaseline",
+    "TargetTailBaseline",
+    "VerifyHeadBaseline",
+    "VerifyStartBaseline",
 ]
 
 
@@ -261,7 +268,7 @@ def _attention_out(call, window, window_lens, top, top_lens):
     from sglang.srt.models.deepseek_common.amd.deepseek_v4_wo_a_fp8 import apply_wo_a_fp8_mxscale
 
     q = call["q"]
-    rows, heads, dim = q.shape
+    rows, heads, _ = q.shape
     _, _, freqs_cis = _rope_tables(call)
     inv_rope = (torch.view_as_real(freqs_cis).flatten(-2), call["positions"])
     comp = call.get("comp_cache")
@@ -597,9 +604,6 @@ class PostGateBaseline(OpBaseline):
 
 
 # ---------------------------------------------------------------- the DSpark draft's Markov block
-__all__ += ["MarkovBlockBaseline"]
-
-
 class _MarkovGroup:
     """SGLang's TP GroupCoordinator as the draft's Markov block reaches it on ROCm: all_gather on aiter's custom
     all-gather (RCCL where it declines the tensor), broadcast (SpecTpSync's, off at its default sites)."""
@@ -700,8 +704,6 @@ class MarkovBlockBaseline(_GroupBaseline):
 # spec.py's ENGRAM_ONE_GEMM_ROWS at TP4: rows of both layers that one GEMM over both layers' slices takes
 _ENGRAM_ONE_GEMM_ROWS = 12
 
-__all__ += ["EngramKvBaseline", "VerifyHeadBaseline"]
-
 
 class VerifyHeadBaseline(OpBaseline):
     def baseline(self, **call):
@@ -774,3 +776,72 @@ class EngramKvBaseline(_GroupBaseline):
         else:
             kv = local.view(tp_size, tokens, layers, n).permute(2, 1, 0, 3)
         return {"out": kv.contiguous().view(layers, tokens, tp_size * n)}
+
+
+# ---------------------------------------------------------------- a DSpark verify step's end
+class TargetTailBaseline(DistOpBaseline):
+    def baseline(self, **call):
+        """What SGLang launches there: its hc_post and mhc_combine, aiter's rmsnorm2d, the LM head's matmul, the
+        gather of the ranks' logits and their argmax, then the static epilogue's tail."""
+        from aiter import rmsnorm2d_fwd
+
+        from aklr.plugins.sglang.speculative.dspark.baseline import ShardArgmaxBaseline, VerifyTailBaseline
+
+        head = PostCombineBaseline().baseline(**call)
+        hidden = rmsnorm2d_fwd(head["combined"], call["norm_weight"], call["norm_eps"])
+        shard = torch.matmul(hidden, call["lm_head_weight"].T)
+        index = ShardArgmaxBaseline().baseline(shard=shard, pad=call["pad"], tp_size=call["tp_size"])["index"]
+        target = index.view_as(call["candidates"])
+        tail = VerifyTailBaseline().baseline(**{**call, "target_predict": target})
+        return {"residual_out": head["residual_out"], "hidden": hidden, "target_predict": target, **tail}
+
+
+# ---------------------------------------------------------------- the same with the draft's KV
+class TargetEndBaseline(TargetTailBaseline):
+    def baseline(self, **call):
+        """What SGLang launches there: TargetTailBaseline's kernels, then DraftCommitBaseline's on the rows the accept
+        commits."""
+        from aklr.plugins.sglang.models.deepseek_v41.baseline import DraftCommitBaseline
+
+        tail = super().baseline(**call)
+        commit = {"hidden": call["captured"], "eps": call["kv_eps"], "commit_lens": tail["gated_commit_lens"]}
+        return {**tail, **DraftCommitBaseline().baseline(**{**call, **commit})}
+
+
+# ---------------------------------------------------------------- a DSpark draft step's end
+class DraftTailBaseline(MarkovBlockBaseline):
+    def baseline(self, **call):
+        """What SGLang launches there: its hc_post and mhc_combine, aiter's rmsnorm2d, the LM head's matmul, the
+        sampled Markov block, then the ids to verify, one concatenation."""
+        from aiter import rmsnorm2d_fwd
+
+        head = PostCombineBaseline().baseline(**call)
+        hidden = rmsnorm2d_fwd(head["combined"], call["norm_weight"], call["norm_eps"])
+        ids = call["draft_block_ids"]
+        shard = torch.matmul(hidden, call["lm_head_weight"].T).view(
+            ids.shape[0], -1, call["markov_w2"].shape[0]
+        )
+        taken = ("markov_w1", "markov_w2", "temperatures", "noise_offset", "noise_key", "tp_size")
+        block = super().baseline(
+            base_logits=shard,
+            draft_block_ids=ids,
+            step_logits=call.get("step_logits"),
+            **{k: call[k] for k in taken},
+        )
+        block_ids = torch.cat([ids[:, :1], block["tokens"]], 1)
+        return {**head, "hidden": hidden, "block_ids": block_ids, **block}
+
+
+# ---------------------------------------------------------------- a DSpark verify step's start
+class VerifyStartBaseline(EngramKvBaseline):
+    def baseline(self, *, w, w_scale, tp_size, layout="row_major", **call):
+        """What SGLang launches there: its metadata's kernels, the embedding, the hash and the gathers of the tables'
+        rows, the group's sum of those, then the Engram layers' projections and their all-gather."""
+        from aklr.plugins.sglang.models.deepseek_v41.baseline import VerifyMetadataBaseline
+
+        meta = VerifyMetadataBaseline().baseline(**call)
+        head = VerifyHeadBaseline().baseline(**{**call, "req_slots": call["req_pool_indices"]})
+        rows = self._all_reduce(head["rows"])
+        kv = super().baseline(x=rows.flatten(2), w=w, w_scale=w_scale, tp_size=tp_size, layout=layout)
+        # row_values, row_slots and sparse_indices stay unpacked so the timed path takes no extra stack/pad launch.
+        return {**meta, "streams": head["streams"], **kv}

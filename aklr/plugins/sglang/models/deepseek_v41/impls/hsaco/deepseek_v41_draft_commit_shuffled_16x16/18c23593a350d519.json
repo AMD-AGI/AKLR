@@ -1,0 +1,338 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_draft_commit_shuffled_16x16",
+  "contract_id": "deepseek_v41_draft_commit@1.0",
+  "description": "A DSpark verify's committed target hidden into every draft stage's SWA cache, in one launch on each rank of the TP group: main_x = main_norm(main_proj(hidden)), kv = wkv(main_x), a stage's kv_s its 512 columns from s * 512, then deepseek_v41_draft_inject on them. main_proj and wkv are MXFP8 linears: the input to E4M3 at a 32-group's E8M0 scale ceil(log2(max(amax, 1e-30) / 448)), times the E4M3 weight at its 32 x 32 block's scale, summed in f32, rounded once to bf16. main_norm is the RMS norm over the row times its weight, bf16. Every rank holds the whole weights and writes every record; the ranks may share main_proj.",
+  "op_type": "deepseek_v41",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call: the verify's tokens."
+    },
+    "n_requests": {
+      "type": "var",
+      "description": "Requests in the verify."
+    },
+    "n_positions": {
+      "type": "var",
+      "description": "Rows of the rotary table."
+    },
+    "n_swa_pages": {
+      "type": "var",
+      "description": "Pages of the SWA cache."
+    },
+    "swa_page": {
+      "type": "var",
+      "description": "Records a SWA page."
+    },
+    "n_full_slots": {
+      "type": "var",
+      "description": "Slots of the full pool, a SWA slot each."
+    }
+  },
+  "attrs": {
+    "rows_per_request": 6,
+    "tp_size": 4
+  },
+  "inputs": {
+    "hidden": {
+      "shape": [
+        "n_tokens",
+        15360
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's captured hidden states of the target's layers the draft reads, one after another."
+    },
+    "main_proj": {
+      "shape": [5120, 15360],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 15360
+      },
+      "description": "main_proj's weight."
+    },
+    "main_proj_scale": {
+      "shape": [160, 480],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": 254,
+        "draw_lo": 120,
+        "draw_hi": 127
+      },
+      "description": "main_proj's E8M0 scale code per 32 x 32 block."
+    },
+    "main_norm_weight": {
+      "shape": [5120],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "main_norm's weight."
+    },
+    "wkv": {
+      "shape": [1536, 5120],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 5120
+      },
+      "description": "The stages' wkv, one stage's rows after another's weight."
+    },
+    "wkv_scale": {
+      "shape": [48, 160],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": 254,
+        "draw_lo": 120,
+        "draw_hi": 127
+      },
+      "description": "The stages' wkv, one stage's rows after another's E8M0 scale code per 32 x 32 block."
+    },
+    "kv_norm_weight_0": {
+      "shape": [512],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "A draft stage's kv_norm weight."
+    },
+    "kv_norm_weight_1": {
+      "shape": [512],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "A draft stage's kv_norm weight."
+    },
+    "kv_norm_weight_2": {
+      "shape": [512],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "A draft stage's kv_norm weight."
+    },
+    "freqs": {
+      "shape": [
+        "n_positions",
+        64
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per position, the 32 rotary (cos, sin) pairs, every stage's table alike."
+    },
+    "positions": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_positions - 1",
+        "distinct": false
+      },
+      "description": "Each row's position."
+    },
+    "cache_loc": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "min(n_full_slots, n_swa_pages * swa_page - 1) - 1",
+        "distinct": true
+      },
+      "description": "Each row's slot in the full pool, one the mapping holds a SWA slot for."
+    },
+    "full_to_swa": {
+      "shape": [
+        "n_full_slots"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_swa_pages * swa_page - 1",
+        "distinct": true
+      },
+      "description": "SGLang's full_to_swa_index_mapping: a full pool slot's SWA slot, distinct but for 0 (unmapped); drawn distinct, 0 at most once, so a drawn workload holds at most n_swa_pages * swa_page slots."
+    },
+    "commit_lens": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 6,
+        "distinct": false
+      },
+      "description": "Each request's committed rows."
+    },
+    "swa_cache_0": {
+      "shape": [
+        "n_swa_pages",
+        "swa_page",
+        1,
+        584
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "deepseekv4_fp8_kv_cache"
+      },
+      "description": "A draft stage's SWA cache, a page's bytes its records' data (576 B: 448 E4M3 nope values and 64 bf16 rope values) then each record's 8 B (7 E8M0 codes, a code a 64-value block of the nope values, and a pad byte)."
+    },
+    "swa_cache_1": {
+      "shape": [
+        "n_swa_pages",
+        "swa_page",
+        1,
+        584
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "deepseekv4_fp8_kv_cache"
+      },
+      "description": "A draft stage's SWA cache, a page's bytes its records' data (576 B: 448 E4M3 nope values and 64 bf16 rope values) then each record's 8 B (7 E8M0 codes, a code a 64-value block of the nope values, and a pad byte)."
+    },
+    "swa_cache_2": {
+      "shape": [
+        "n_swa_pages",
+        "swa_page",
+        1,
+        584
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "deepseekv4_fp8_kv_cache"
+      },
+      "description": "A draft stage's SWA cache, a page's bytes its records' data (576 B: 448 E4M3 nope values and 64 bf16 rope values) then each record's 8 B (7 E8M0 codes, a code a 64-value block of the nope values, and a pad byte)."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The kv_norms' epsilon."
+    },
+    "main_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "main_norm's epsilon."
+    }
+  },
+  "outputs": {
+    "swa_slots": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "description": "Each row's SWA slot it wrote (committed_swa_locations'), -1 where it wrote none."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 6,
+        "n_requests": 1,
+        "n_positions": 1048576,
+        "n_swa_pages": 64,
+        "swa_page": 256,
+        "n_full_slots": 16000
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "main_eps": 9.999999682655225e-21
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12,
+        "n_requests": 2,
+        "n_positions": 1048576,
+        "n_swa_pages": 64,
+        "swa_page": 256,
+        "n_full_slots": 16000
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "main_eps": 9.999999682655225e-21
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "main_proj": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "wkv": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "swa_cache_0": {
+            "kind": "deepseekv4_kv_pages"
+          },
+          "swa_cache_1": {
+            "kind": "deepseekv4_kv_pages"
+          },
+          "swa_cache_2": {
+            "kind": "deepseekv4_kv_pages"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "layout",
+            "expected_value": "shuffled_16x16"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hsaco",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.15"
+    },
+    "author": "Claude Opus 5.6",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "codeobjects.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\"\"\"draft_commit.hsaco, zlib and base64, built from source.py's HIP_SOURCE by its HIPCC; sha256 7bdf0570a4bc21a7a4a128d84246e133ecbe494528f806ba8ac2d180077728ef.\"\"\"\n\nCODE = (\n    \"eNrtfXt0VMeZZ/Xt6qvbt293375qtVpNS7SadruRRSNkgUHBjpCBYGJjQrBDPI5BNoJG5iGDTLDXur4tpO6WooCiUTBDPDGbJY7H\"\n    \"Q4hwGNvj8bRajvOYPGYRzIPM8fhwstnsLJk9kzMzmY29G939vqpqSShgb/bM/LWjc5pfPX5fVd2qr6q+etzLs+vuXS85HG2U8D8n\"\n    \"uUocZPavTeCOhzne78KwlcQN/waIn8gQRufw5uOvHNejIsIdQu5mfxdc1yPRZ+VYkCzCQ9dj6ZPX41w5FCl9WsQ/dT12l8st31iu\"\n    \"6SHubxq6Hsmc55krJ/1f5lfGcr1s+a89O+lvUc5yvp8AOZn89n9U/FZK3D8f9XlYbrMK+P1vyDwGuOa+tR/b/AAhR8917NuZOdSR\"\n    \"frzz4P7OvYe+8C6p/MN0x+7ug9sfO/Dk/h7y1XTHwd2HvnD0a+kDu3Yd6sSAQ3ue7vyRg/xh+nDH3ic7tz++Z//Olx59ajvznU/v\"\n    \"3nVkWfPypu0HOw/vObTnwP6vtDf9cXr3wQNPdm8/1Ll7X+f+nu279hzp3Lkdk/lz4theepVlDtnMEDr27tm9X/mj3wgXOf9Bem/H\"\n    \"/t1PduzufOn+7s79d98bu/v8TND2w50HMd9Ribye3tdxZPuuvR092z974ODjohA8ja+m93fs6zy782DHrh541H379vT8Sbr74J7D\"\n    \"HT2dNygoPO2hmUq5/zz3HOres3evqKevpQ89te/RA3u/MTfF9OM7X08/uX/PrgMH97EibJ8tg+Ob6ScPdR7avvMpKMiex7Yf6ul4\"\n    \"7PG3oFJnsvnh1fPcNzefb6Q/23G4c9fBA6I62r4uGrAHKqqz54/Bt/ux/UsAlvCIJUugRVYtbyo3dLl6HNLN9Av103AqM/3zwv0c\"\n    \"ffALOGXS5rp+vKjDcOKZ6V+OOemUfxEuoShrSRv6p//pYw9Flnzz2D8s/cuXy/ossbHsxuVhf3OrlsyrZ7J9e2ZP9/bHntyzc/uy\"\n    \"XStaVj16e9Ou2zsebV7WtGpeeqXtjusSLuk372t3wC/m/Abpn9Pfy3TH01sIpbpjAbjD4rdTF/Xlp00r/rtUoZN/gz+HWhoBsHSp\"\n    \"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\"\n    \"f/wl7tXPcv/kf/O96UbzQn7unPPY9ODEN2we12Lm8tj/CeR9RoSV8/vk+zw9ntfs/uvp9wcnvvu/Pvi88t9///7799//P7/yN383\"\n    \"iA/zeoQ/LLD8+eRfiXhV+FsF/nLaPoD4Er3++74Xb/Zx5nv37H+882BrbM19a2P33rs21nx7uindFEtlenq6D7UuXbp7T0/myUfT\"\n    \"jx3Yt3TL/XfvW7p37+F9S7oPHujqfKwnDZGxlbtaVt3R2bRqVfOuR+9Yvuz2XXfsumNlx4pdKx5dsWtZ0/IVj91+x/LOVSuWLcbv\"\n    \"Cscew0/xxsR3ZkVmmMq/RX4f9MfqS3LPfIf5X/v7tiS9/0BPJ0nvfGr/oaf2kfTu/U+mMx2HMkT8i+E9B0n64IGdHT0dJN2Z2b7r\"\n    \"YMc+kOjpPNLD4vHLv0Do3HvwwPbujp079+zfTdKPHjpE0vwDzWn8/O++jiN79j25DwLxa7ed+0EU8uvpeBQwAzlwF8f/92/kbl/7\"\n    \"6U1r7rvn7n+Fz9OKb02XPzB8s+9Tz/2e9dy/CtEnpHn9pIw75vQTx5zv8pb7jx9+/2LbB8ry5X5SxhSZ/d733O94l/9qRNrSvH51\"\n    \"8SbydB4uFN8xlub14zK23uz7xuLvVhFWlp/Rx3l6Of977+W/pfPkLdf12DKPP//5V835hvp132uX532n/SYP8FFBLX/LeeZ76J++\"\n    \"/nvornn5l7+VvEGEleWbnhYovud+0fXB9fep+fJD18s7PqT+H75B2Fx58iHyT4iwppvIv3MT+TI+Paft5v7pv8PxyJz6km6g/303\"\n    \"+Y52QciPfUj5h28iHxX/n8DdHyL/fwDqUBJ9\"\n)\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\"\"\"deepseek_v41_draft_commit (``run``): a verify's committed target hidden into the draft stages' SWA records in one\nlaunch a rank (source.py's HIP_SOURCE, built into codeobjects.py's code object).\n\n256 workgroups of 256. Waves quantize the hidden to MXFP8 into this rank's scratch; 240 workgroups each take 16 of\nthe rank's 1280 output columns of main_proj over one capture's 5120 inputs on the scaled MFMA, 40 products in order,\nand the three captures' partial sums add up in order in f32, as aiter's GEMM splits K. Those columns go to every\nrank's peer buffer in 16 B packets of six and the launch's tag; a workgroup a row takes all ranks' packets, norms the\nrow (aiter's rmsnorm2d) and quantizes it; 96 workgroups of the first role then make the stages' wkv, K split over\ntheir four waves, and 48 more each norm, rotate and store one row's record of one stage. The results are bit for bit\nthose of the launches it replaces.\n\nA role waits for the one before it on the memory it reads: a scratch unit that is all ones is not yet written, and\neach launch fills with ones the half of the scratch that the next will use. The tag is the workgroup's launch count\nplus one, kept on the device and moved on by the launch; its parity names the halves of the scratch and of the peer\nbuffer. Every rank calls it once a step, in the same order; a wait past DEADLINE_SECONDS stops the launch.\"\"\"\n\nimport base64\nimport functools\nimport struct\nimport zlib\nfrom typing import NamedTuple\n\nimport torch\nimport torch.distributed as dist\n\nfrom aklr.core.jit import hsaco\n\nfrom .codeobjects import CODE\n\n_KERNEL = hsaco.Kernel(zlib.decompress(base64.b64decode(CODE)), \"draft_commit\")\nRANKS = 4\nGROUPS = 256\nTHREADS = 256\nSTAGES = 3\n# a parity's half of the scratch and of a rank's peer buffer (HALF and PH of the source)\nSCRATCH_BYTES = 552_960\nPEER_BYTES = 245_760\n# every wait's deadline, on the 100 MHz s_memrealtime clock: past the ranks' first launches\nDEADLINE_SECONDS = 900.0\nCLOCK_HZ = 100_000_000\n# Call: 20 pointers and the ranks' 4 peer buffers; deadline, slots, positions, a page's bytes; the epsilons; ints\n_ARGS = struct.Struct(\"<\" + \"Q\" * (20 + RANKS) + \"q\" * 4 + \"df\" + \"i\" * 5)\n\n\nclass _Runtime(NamedTuple):\n    recv: tuple\n    epoch: torch.Tensor\n    scratch: torch.Tensor\n    rank: int\n\n\n@functools.cache\ndef _runtime(device):\n    \"\"\"This rank's peer buffer (every rank's address of it), its workgroups' launch counts and scratch. Collective.\"\"\"\n    if dist.get_world_size() != RANKS:\n        raise ValueError(f\"the default group has {dist.get_world_size()} ranks, the kernel is for {RANKS}\")\n    with torch.cuda.device(device):\n        peer = hsaco.peer_buffer(2 * PEER_BYTES, device, name=\"deepseek_v41_draft_commit\")\n        epoch = torch.zeros(GROUPS, dtype=torch.int32, device=device)\n        scratch = torch.full((2 * SCRATCH_BYTES,), 255, dtype=torch.uint8, device=device)\n        recv = tuple(peer.addresses.tolist())\n        torch.cuda.synchronize(device)\n    dist.barrier()\n    return _Runtime(recv, epoch, scratch, dist.get_rank())\n\n\ndef run(\n    *, hidden, main_proj, main_proj_scale, main_norm_weight, wkv, wkv_scale, kv_norm_weight_0, kv_norm_weight_1,\n    kv_norm_weight_2, freqs, positions, cache_loc, full_to_swa, commit_lens, swa_cache_0, swa_cache_1, swa_cache_2,\n    rows_per_request, tp_size, layout, eps, main_eps, swa_slots,\n):  # fmt: skip\n    \"\"\"deepseek_v41_draft_commit: the committed rows' records into the caches, their slots into swa_slots.\"\"\"\n    rt = _runtime(hidden.device)\n    pointers = [\n        hidden, main_proj, main_proj_scale, main_norm_weight, wkv, wkv_scale, kv_norm_weight_0, kv_norm_weight_1,\n        kv_norm_weight_2, freqs, positions, cache_loc, full_to_swa, commit_lens, swa_cache_0, swa_cache_1,\n        swa_cache_2, swa_slots, rt.epoch, rt.scratch,\n    ]  # fmt: skip\n    args = _ARGS.pack(\n        *(t.data_ptr() for t in pointers), *rt.recv, int(DEADLINE_SECONDS * CLOCK_HZ), full_to_swa.shape[0],\n        freqs.shape[0], swa_cache_0.stride(0), main_eps, eps, hidden.shape[0], rows_per_request,\n        swa_cache_0.shape[1], rt.rank, 0,\n    )  # fmt: skip\n    _KERNEL.launch((GROUPS,), (THREADS,), args, device=hidden.device)\n"
+      },
+      {
+        "path": "source.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\"\"\"The device code of codeobjects.py's code object, readable: HIP_SOURCE (draft_commit.hip), built by HIPCC.\"\"\"\n\nHIPCC = (\n    \"hipcc --genco --no-gpu-bundle-output --offload-arch=gfx950 -O3 -std=c++17 -ffp-contract=\"\n    \"off -o draft_commit.hsaco draft_commit.hip\"\n)\n\nHIP_SOURCE = r'''// SPDX-License-Identifier: MIT\n// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n// A verify's committed target hidden into the draft stages' SWA records, one launch of 256 groups on each of\n// 4 ranks: MXFP8 of the hidden, main_proj (this rank's quarter of the rows), every rank's rows to all ranks,\n// RMS norm and MXFP8, the stages' wkv, then each record's norm, rope and store.\n//\n// A group runs one or two roles, one after the other; a role waits for the one before it in this rank's\n// scratch, where a unit that is all ones is not yet written: each launch fills the half that the next one\n// will use with ones and works in the other. Between ranks a packet of six bf16 carries the launch's tag, the\n// group's launch count plus one, and goes to the tag's parity half of the peer buffer. A wait past the\n// deadline traps.\n#include <hip/hip_runtime.h>\n#include <cstdint>\n#define D __device__ __forceinline__\ntypedef int I2 __attribute__((ext_vector_type(2)));\ntypedef int I4 __attribute__((ext_vector_type(4)));\ntypedef int I8 __attribute__((ext_vector_type(8)));\ntypedef float F4 __attribute__((ext_vector_type(4)));\ntypedef __bf16 B2 __attribute__((ext_vector_type(2)));\ntypedef __amdgpu_buffer_rsrc_t R;\nextern \"C\" {\n__device__ I4 bld4(R r, int voff, int soff, int aux) __asm(\"llvm.amdgcn.raw.ptr.buffer.load.v4i32\");\n__device__ I2 bld2(R r, int voff, int soff, int aux) __asm(\"llvm.amdgcn.raw.ptr.buffer.load.v2i32\");\n__device__ int bld1(R r, int voff, int soff, int aux) __asm(\"llvm.amdgcn.raw.ptr.buffer.load.i32\");\n__device__ unsigned char bldb(R r, int voff, int soff, int aux) __asm(\"llvm.amdgcn.raw.ptr.buffer.load.i8\");\n__device__ void bst4(I4 v, R r, int voff, int soff, int aux) __asm(\"llvm.amdgcn.raw.ptr.buffer.store.v4i32\");\n__device__ void bst2(I2 v, R r, int voff, int soff, int aux) __asm(\"llvm.amdgcn.raw.ptr.buffer.store.v2i32\");\n}\nenum { NT = 2, SC1 = 16, SYS = 17 };\nD R rs(const void* p) { return __builtin_amdgcn_make_buffer_rsrc((void*)p, 0, 0x7fffffff, 0x27000); }\nD int lane() { return threadIdx.x & 63; }\nD int wv() { return __builtin_amdgcn_readfirstlane(threadIdx.x >> 6); }\nD float f32(int b) { return __builtin_bit_cast(float, b); }\nD int i32(float f) { return __builtin_bit_cast(int, f); }\nD int bf2(float a, float b) {\n  B2 v = {(__bf16)a, (__bf16)b};\n  return __builtin_bit_cast(int, v);\n}\nD float rcpn() {\n  float r;\n  __asm__(\"v_rcp_f32_e32 %0, %1\" : \"=v\"(r) : \"v\"((float)5120));\n  return r;\n}  // as aiter's rmsnorm divides\nD float lo(int w) { return f32(w << 16); }\nD float hi(int w) { return f32(w & 0xffff0000); }\nD float rcp2(int code) { return f32((254 - code) << 23); }\nD int code_ceil(float v) {\n  int b = i32(v);\n  int e = ((b >> 23) & 255) + ((b & 0x7fffff) != 0);\n  return max(min(e, 254), 1);\n}\nD float clip8(float v) { return fminf(448.f, fmaxf(-448.f, v)); }\nD int pk2(float a, float b) { return __builtin_amdgcn_cvt_pk_fp8_f32(clip8(a), clip8(b), 0, false) & 0xffff; }\nD int byte4(float a, float b, float c, float d) { return pk2(a, b) | pk2(c, d) << 16; }\ntemplate <int OFF>\nD int xl(int v) {\n  if constexpr (OFF == 1)\n    return __builtin_amdgcn_update_dpp(v, v, 0xB1, 15, 15, 0);\n  else if constexpr (OFF == 2)\n    return __builtin_amdgcn_update_dpp(v, v, 0x4E, 15, 15, 0);\n  else\n    return __builtin_amdgcn_ds_bpermute((lane() ^ OFF) * 4, v);\n}\ntemplate <int OFF>\nD float xf(float v) {\n  return f32(xl<OFF>(i32(v)));\n}\nD F4 mx8(I8 a, I8 b, F4 c, int sa, int sb) {\n  return __builtin_amdgcn_mfma_scale_f32_16x16x128_f8f6f4(a, b, c, 0, 0, 0, sa, 0, sb);\n}\nD I8 cat(I4 a, I4 b) { return (I8){a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w}; }\n#define ORDER __asm__ volatile(\"\" ::: \"memory\")\nstruct Call {\n  const char *h, *w, *ws, *nw, *kw, *kws, *kn[3];\n  const float* cs;\n  const int64_t *pos, *loc, *map;\n  const int* commit;\n  char* cache[3];\n  int* slots;\n  int* epoch;\n  char* scratch;\n  char* peer[4];\n  int64_t deadline, map_n, npos, page_bytes;\n  double eps;\n  float kv_eps;\n  int T, width, page, rank, pad;\n};\nconstexpr int HID = 5120, MT = 16, TILES = 320, MINE = 80, WIN = 24;\n// scratch: two halves by the launch count's parity, all ones before use: a unit that is all ones is not yet\n// written\nconstexpr int oX = 0, oXS = oX + MT * 3 * HID, oP = oXS + MT * 3 * 160 + 512, oM = oP + MINE * 2 * 64 * 16,\n              oMS = oM + MT * HID, oK = oMS + MT * 160 + 512, HALF = (oK + MT * 3072 + 4095) / 4096 * 4096;\nconstexpr int PH = TILES * MT * 3 *\n                   16;  // half of a rank's peer buffer: [tile][row][3 packets of 6 bf16 and the launch's tag]\nstruct Lds {\n  I4 x[MT * 320];\n  unsigned char xs[MT * 160];\n  unsigned char ws[160];\n  int q[4][64];\n  float f[4][256];\n  unsigned char c[4][64];\n  float part[8];\n};\nstruct Clock {\n  uint64_t t0;\n  const Call& p;\n  D Clock(const Call& c) : t0(0), p(c) {}\n  D void tick(int k) {\n    if ((k & 1023) == 1023) {\n      uint64_t n = __builtin_amdgcn_s_memrealtime();\n      if (!t0)\n        t0 = n;\n      else if (n - t0 > (uint64_t)p.deadline)\n        __builtin_trap();\n    }\n  }\n};\nD bool gone(I4 v) { return v.x == -1 | v.y == -1 | v.z == -1 | v.w == -1; }\n// one lane waits for its last unit alone, then all lanes load theirs until none is missing\ntemplate <int N>\nD void poll4(const Call& p, R r, const int (&o)[N], I4 (&v)[N], const bool (&use)[N], int aux = SC1) {\n  Clock t(p);\n  bool u0 = use[0];\n  if (lane() == __ffsll(__ballot(u0)) - 1)\n    for (int s = 0;; s++) {\n      I4 a = bld4(r, o[0], 0, aux);\n      __asm__ volatile(\"\" ::\"v\"(a));\n      if (!gone(a)) break;\n      t.tick(s);\n    }\n  for (int s = 0;; s++) {\n    bool e = false;\n#pragma unroll\n    for (int i = 0; i < N; i++) v[i] = bld4(r, use[i] ? o[i] : -64, 0, aux);\n#pragma unroll\n    for (int i = 0; i < N; i++) e |= use[i] & gone(v[i]);\n    if (!__ballot(e)) return;\n    t.tick(s);\n  }\n}\nD void tileW(R w, int K, int row0, int st, I8& a) {\n  int l = lane(), at = row0 * K + (st * 8 + (l >> 4)) * 256 + (l & 15) * 16;\n  a = cat(bld4(w, at, 0, NT), bld4(w, at + 1024, 0, NT));\n}\n// ---- the hidden's MXFP8: a wave does 256 values (8 blocks) of one row of one capture\nD void quantX(const Call& p, char* S, Lds& L) {\n  int l = lane(), w = wv(), u = (3 - w) * 256 + (int)blockIdx.x;\n  if (u >= p.T * 60) return;\n  int r = u / 60, c = u / 20 % 3, q = u % 20;\n  I2 v = bld2(rs(p.h), (r * 3 * HID + c * HID + q * 256 + l * 4) * 2, 0, 0);\n  float a[4] = {lo(v.x), hi(v.x), lo(v.y), hi(v.y)};\n  float m = fmaxf(fmaxf(fabsf(a[0]), fabsf(a[1])), fmaxf(fabsf(a[2]), fabsf(a[3])));\n  m = fmaxf(m, xf<1>(m));\n  m = fmaxf(m, xf<2>(m));\n  m = fmaxf(m, xf<4>(m));\n  int code = code_ceil(fmaxf(m, 1e-30f) / 448.f);\n  float iv = rcp2(code);\n  L.q[w][l] = byte4(a[0] * iv, a[1] * iv, a[2] * iv, a[3] * iv);\n  if (!(l & 7)) L.c[w][l >> 3] = code;\n  ORDER;\n  if (l < 16) bst4(((volatile I4*)L.q[w])[l], rs(S + oX), (r * 3 + c) * HID + q * 256 + l * 16, 0, SC1);\n  if (l == 0) bst2(*(volatile I2*)L.c[w], rs(S + oXS), (r * 3 + c) * 160 + q * 8, 0, SC1);\n}\n// ---- waves 1..3: all rows of one capture in MXFP8 and the weight's block scales into LDS\nD void gatherX(const Call& p, char* S, Lds& L, int c, int tile) {\n  int i = (int)threadIdx.x - 64, T = p.T;\n  R x = rs(S + oX), xs = rs(S + oXS);\n  if (i < 10) ((I4*)L.ws)[i] = bld4(rs(p.ws), (tile >> 1) * 480 + c * 160 + i * 16, 0, 0);\n  for (int b = 0; b < T * 320; b += 1920) {\n    int o[10];\n    bool on[10];\n    I4 v[10];\n#pragma unroll\n    for (int j = 0; j < 10; j++) {\n      int n = b + i + j * 192;\n      on[j] = n < T * 320;\n      o[j] = (n / 320 * 3 + c) * HID + n % 320 * 16;\n    }\n    poll4<10>(p, x, o, v, on);\n#pragma unroll\n    for (int j = 0; j < 10; j++)\n      if (on[j]) L.x[b + i + j * 192] = v[j];\n  }\n  for (int n = i; n < T * 20; n += 192) {\n    Clock t(p);\n    I2 v;\n    for (int s = 0;; s++) {\n      v = bld2(xs, (n / 20 * 3 + c) * 160 + n % 20 * 8, 0, SC1);\n      if (!__ballot(v.x == -1 | v.y == -1)) break;\n      t.tick(s);\n    }\n    ((I2*)L.xs)[n] = v;\n  }\n}\n// ---- wave 0: 16 output columns of main_proj over one capture's 5120 inputs, 40 products in order\nD F4 chain(const Call& p, Lds& L, int c, int k, int tile) {\n  int l = lane(), j = l >> 4, r = l & 15, t = min(r, p.T - 1);\n  R w = rs(p.w);\n  I8 a[40];\n  F4 s = {};\n#pragma unroll\n  for (int i = 0; i < WIN; i++) tileW(w, 3 * HID, tile * 16, c * 40 + i, a[i]);\n  __syncthreads();\n#pragma unroll\n  for (int i = 0; i < 40; i++) {\n    const I4* X = L.x + t * 320 + i * 8 + j;\n    I8 b = cat(X[0], X[4]);\n    s = mx8(a[i], b, s, L.ws[i * 4 + j], L.xs[t * 160 + i * 4 + j]);\n    if (i + WIN < 40) tileW(w, 3 * HID, tile * 16, c * 40 + i + WIN, a[i + WIN]);\n  }\n  return s;\n}\nD void sendMain(const Call& p, char* S, Lds& L, F4 s, int c, int k, int tile, int tag) {\n  int l = lane(), r = l & 15, j = l >> 4, T = p.T;\n  R P = rs(S + oP);\n  if (c < 2) {\n    if (r < T) bst4(__builtin_bit_cast(I4, s), P, ((k * 2 + c) * 64 + l) * 16, 0, SC1);\n    return;\n  }\n  int o[2] = {((k * 2 + 1) * 64 + l) * 16, k * 2 * 64 * 16 + l * 16};\n  I4 v[2];\n  bool on[2] = {r < T, r < T};\n  poll4<2>(p, P, o, v, on);\n  F4 a = __builtin_bit_cast(F4, v[1]), b = __builtin_bit_cast(F4, v[0]);\n  *(F4*)&L.f[0][r * 16 + j * 4] = ((0.f + a) + b) + s;\n  ORDER;\n  if (l < T * 3) {\n    int t = l / 3, q = l % 3;\n    const volatile float* f = &L.f[0][t * 16 + q * 6];\n    I4 m;\n    m.x = bf2(f[0], f[1]);\n    m.y = bf2(f[2], f[3]);\n    m.z = q < 2 ? bf2(f[4], f[5]) : 0;\n    m.w = tag;\n#pragma unroll\n    for (int d = 0; d < 4; d++) bst4(m, rs(p.peer[d] + (tag & 1) * PH), (tile * MT * 3 + l) * 16, 0, SYS);\n  }\n}\n// ---- one row of main_x: the packets of all ranks, aiter's RMS norm (its order of the sum), MXFP8\nD void normRow(const Call& p, char* S, Lds& L, int r, int tag) {\n  int tid = threadIdx.x, l = lane(), w = wv();\n  int base = w * 1536 + l * 8;\n  I4 nw[3];\n  bool in[3];\n#pragma unroll\n  for (int i = 0; i < 3; i++) {\n    in[i] = base + i * 512 < HID;\n    nw[i] = bld4(rs(p.nw), in[i] ? (base + i * 512) * 2 : -64, 0, 0);\n  }\n  R P = rs(p.peer[p.rank] + (tag & 1) * PH);\n  I4 v[4];\n  int o[4];\n  bool on[4];\n  Clock ck(p);\n#pragma unroll\n  for (int i = 0; i < 4; i++) {\n    int n = tid + i * 256;\n    on[i] = n < TILES * 3;\n    o[i] = (n / 3 * MT * 3 + r * 3 + n % 3) * 16;\n  }\n  for (int s = 0;; s++) {\n    bool e = false;\n#pragma unroll\n    for (int i = 0; i < 4; i++) v[i] = bld4(P, on[i] ? o[i] : -64, 0, SYS);\n#pragma unroll\n    for (int i = 0; i < 4; i++) e |= on[i] & (v[i].w != tag);\n    if (!__ballot(e)) break;\n    __builtin_amdgcn_s_sleep(1);\n    ck.tick(s);\n  }\n  int* N = (int*)L.x;\n#pragma unroll\n  for (int i = 0; i < 4; i++)\n    if (on[i]) {\n      int n = tid + i * 256, at = n / 3 * 8 + n % 3 * 3;\n      N[at] = v[i].x;\n      N[at + 1] = v[i].y;\n      if (n % 3 < 2) N[at + 2] = v[i].z;\n    }\n  __syncthreads();\n  float x[3][8], ss = 0;\n#pragma unroll\n  for (int i = 0; i < 3; i++) {\n    I4 u = in[i] ? ((I4*)N)[(base + i * 512) >> 3] : (I4){0, 0, 0, 0};\n#pragma unroll\n    for (int q = 0; q < 4; q++) {\n      x[i][2 * q] = lo(u[q]);\n      x[i][2 * q + 1] = hi(u[q]);\n    }\n  }\n#pragma unroll\n  for (int i = 0; i < 24; i++) ss += x[i >> 3][i & 7] * x[i >> 3][i & 7];\n  ss += xf<1>(ss);\n  ss += xf<2>(ss);\n  ss += xf<4>(ss);\n  ss += xf<8>(ss);\n  ss += xf<16>(ss);\n  ss += xf<32>(ss);\n  if (!l) L.part[w] = ss;\n  __syncthreads();\n  float s0 = (L.part[0] + L.part[1]) + (L.part[2] + L.part[3]);\n  float rc = __builtin_amdgcn_rsqf((float)(s0 * rcpn() + p.eps));\n  R M = rs(S + oM), MS = rs(S + oMS);\n#pragma unroll\n  for (int i = 0; i < 3; i++) {\n    float m = 0, y[8];\n#pragma unroll\n    for (int q = 0; q < 4; q++) {\n      float a = x[i][2 * q] * rc * lo(nw[i][q]), b = x[i][2 * q + 1] * rc * hi(nw[i][q]);\n      int u = bf2(a, b);\n      y[2 * q] = lo(u);\n      y[2 * q + 1] = hi(u);\n      m = fmaxf(m, fmaxf(fabsf(y[2 * q]), fabsf(y[2 * q + 1])));\n    }\n    m = fmaxf(m, xf<1>(m));\n    m = fmaxf(m, xf<2>(m));\n    int code = code_ceil(fmaxf(m, 1e-30f) / 448.f);\n    float iv = rcp2(code);\n    int a = byte4(y[0] * iv, y[1] * iv, y[2] * iv, y[3] * iv),\n        b = byte4(y[4] * iv, y[5] * iv, y[6] * iv, y[7] * iv), a1 = xl<1>(a), b1 = xl<1>(b);\n    if (in[i] && !(l & 1)) bst4((I4){a, b, a1, b1}, M, r * HID + base + i * 512, 0, SC1);\n    if (!(l & 3)) L.c[w][i * 16 + (l >> 2)] = code;\n  }\n  ORDER;\n  if (l < 3 && w * 1536 + l * 512 < HID)\n    bst4(((volatile I4*)L.c[w])[l], MS, r * 160 + w * 48 + l * 16, 0, SC1);\n}\n// ---- 16 columns of the stages' wkv, a quarter of the inputs a wave\nstruct Kv {\n  I8 a[10];\n  int s[10];\n};\nD void loadKv(const Call& p, int q, Kv& z) {\n  int w = wv(), j = lane() >> 4;\n  R k = rs(p.kw), c = rs(p.kws);\n#pragma unroll\n  for (int i = 0; i < 10; i++) tileW(k, HID, q * 16, w * 10 + i, z.a[i]);\n#pragma unroll\n  for (int i = 0; i < 10; i++) z.s[i] = bldb(c, (q >> 1) * 160 + (w * 10 + i) * 4 + j, 0, 0);\n}\nD void runKv(const Call& p, char* S, Lds& L, int q, const Kv& z) {\n  int l = lane(), w = wv(), j = l >> 4, r = l & 15, T = p.T;\n  bool on = r < T;\n  int o[20];\n  I4 x[20];\n  bool use[20];\n  int c[10];\n  R MS = rs(S + oMS);\n  Clock t(p);\n#pragma unroll\n  for (int i = 0; i < 10; i++) {\n    o[2 * i] = r * HID + (w * 10 + i) * 128 + j * 16;\n    o[2 * i + 1] = o[2 * i] + 64;\n    use[2 * i] = use[2 * i + 1] = on;\n  }\n  poll4<20>(p, rs(S + oM), o, x, use);\n  for (int s = 0;; s++) {\n    bool e = false;\n#pragma unroll\n    for (int i = 0; i < 10; i++) c[i] = bldb(MS, on ? r * 160 + (w * 10 + i) * 4 + j : -64, 0, SC1);\n#pragma unroll\n    for (int i = 0; i < 10; i++) e |= on & (c[i] == 255);\n    if (!__ballot(e)) break;\n    t.tick(s);\n  }\n  F4 s = {};\n#pragma unroll\n  for (int i = 0; i < 10; i++) s = mx8(z.a[i], cat(x[2 * i], x[2 * i + 1]), s, z.s[i], c[i]);\n  *(F4*)&L.f[w][l * 4] = s;\n  __syncthreads();\n  if (w) return;\n  F4 y =\n      (((0.f + *(F4*)&L.f[0][l * 4]) + *(F4*)&L.f[1][l * 4]) + *(F4*)&L.f[2][l * 4]) + *(F4*)&L.f[3][l * 4];\n  int a = bf2(y.x, y.y), b = bf2(y.z, y.w), a1 = xl<16>(a), b1 = xl<16>(b);\n  if (on && !(j & 1)) bst4((I4){a, b, a1, b1}, rs(S + oK), r * 3072 + q * 32 + (j >> 1) * 16, 0, SC1);\n}\n// ---- a row's record of one stage: the arithmetic of deepseek_v41_draft_inject\ntemplate <int W>\nD float lsum(float v) {\n#pragma unroll\n  for (int m = W / 2; m >= 1; m >>= 1) v = v + __shfl_xor(v, m, W);\n  return v;\n}\ntemplate <int W>\nD float lmax(float v) {\n#pragma unroll\n  for (int m = W / 2; m >= 1; m >>= 1) v = fmaxf(v, __shfl_xor(v, m, W));\n  return v;\n}\nD void record(const Call& p, char* S, Lds& L, int stage, int row) {\n  int tx = threadIdx.x, warp = tx / 32, ln = tx % 32;\n  int64_t position = p.pos[row];\n  int loc = -1;\n  if (row % p.width < p.commit[row / p.width]) {\n    int64_t c = p.loc[row];\n    loc = (int)p.map[c < 0 ? c + p.map_n : c];\n  }\n  bool live = position >= 0 && position < p.npos;\n  if (stage == 0 && tx == 0) p.slots[row] = live ? loc : -1;\n  if (!live || loc < 0) return;\n  int nw = bld1(rs(p.kn[stage]), tx * 4, 0, 0);\n  float f0 = 0, f1 = 0;\n  if (warp == 7) {\n    const float* f = p.cs + position * 64;\n    f0 = f[2 * ln];\n    f1 = f[2 * ln + 1];\n  }\n  int o[1] = {row * 3072 + stage * 1024 + tx / 4 * 16};\n  I4 v[1];\n  bool on[1] = {true};\n  poll4<1>(p, rs(S + oK), o, v, on);\n  int xx = v[0][tx & 3];\n  float x0 = lo(xx), x1 = hi(xx);\n  float ss = fmaf(x0, x0, 0.f);\n  ss = fmaf(x1, x1, ss);\n  ss = lsum<32>(ss);\n  if (!ln) L.part[warp] = ss;\n  __syncthreads();\n  ss = lsum<8>(L.part[ln % 8]);\n  float norm = rsqrtf(ss / 512 + p.kv_eps);\n  float d0 = x0 * norm * lo(nw), d1 = x1 * norm * hi(nw);\n  int64_t page = loc / p.page, slot = loc % p.page;\n  char *base = p.cache[stage] + page * p.page_bytes, *dr = base + slot * 576,\n       *sr = base + 576ll * p.page + slot * 8;\n  if (warp == 7) {\n    ((int*)(dr + 448))[ln] = bf2(fmaf(d0, f0, -(d1 * f1)), fmaf(d0, f1, d1 * f0));\n  } else {\n    float am = lmax<32>(fmaxf(fabsf(d0), fabsf(d1))), sc = fmaxf(1e-4f, am) / 448.f;\n    int u = i32(sc), e = ((u >> 23) & 255) + ((u & 0x7fffff) != 0);\n    float iv = rcp2(e);\n    ((uint16_t*)dr)[tx] = pk2(d0 * iv, d1 * iv);\n    if (!ln) ((unsigned char*)sr)[warp] = e;\n  }\n}\nextern \"C\" __global__ __attribute__((amdgpu_flat_work_group_size(256, 256), amdgpu_waves_per_eu(1, 1))) void\ndraft_commit(const Call p) {\n  __shared__ Lds L;\n  int g = blockIdx.x, tid = threadIdx.x, w = wv(), tag = __builtin_amdgcn_readfirstlane(p.epoch[g]) + 1;\n  char *S = p.scratch + (tag & 1) * HALF, *O = p.scratch + (~tag & 1) * HALF;\n  int c = g / 80, k = g % 80, tile = p.rank * MINE + k;\n  Kv z;\n  if (w || g >= 240 || p.T > 12) quantX(p, S, L);\n  {\n    R r = rs(O);\n    int o = (g * 256 + tid) * 16;\n    if (o < HALF) bst4((I4){-1, -1, -1, -1}, r, o, 0, SC1);\n  }\n  if (g < 240) {\n    F4 s;\n    if (w) {\n      gatherX(p, S, L, c, tile);\n      __syncthreads();\n    } else {\n      s = chain(p, L, c, k, tile);\n      sendMain(p, S, L, s, c, k, tile, tag);\n    }\n    if (g < 96) {\n      loadKv(p, g, z);\n      runKv(p, S, L, g, z);\n    } else if (g < 144) {\n      int r = (g - 96) / 3;\n      __syncthreads();\n      if (r < p.T) record(p, S, L, (g - 96) % 3, r);\n    }\n  } else if (g - 240 < p.T) {\n    normRow(p, S, L, g - 240, tag);\n  }\n  __syncthreads();\n  if (!tid) p.epoch[g] = tag;\n}\n'''\n"
+      }
+    ]
+  }
+}
