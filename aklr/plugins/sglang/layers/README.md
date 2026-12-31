@@ -53,7 +53,7 @@ class AklrSiluAndMul(SiluAndMul):
 
 - `target`：SGLang 的类，写成“定义它的 Python 模块.类名”。
 - `version`：这个子类适用于哪些版本的 SGLang。SGLang 的版本不符时不替换，日志里写明原因。
-- `dispatcher` 选 kernel，没有合格的就运行 `fallback`。算子的输入和方法的参数不同时，改用 `select`：它只选 kernel，没选到时自己调用 SGLang 原来的方法。
+- `dispatcher` 选 kernel，没有合格的就运行 `fallback`。算子的输入和方法的参数不同时，改用 `select`：它只选 kernel，没选到时自己调用 SGLang 原来的方法。例子见 `attention/linear/kda_backend/`。
 - 子类只重写由算子接管的方法，其余的方法都用 SGLang 的。可以重写以下划线开头的内部方法。
 - 重写哪个方法，由这个算子自己决定。原则是：SGLang 在 AMD GPU 上默认运行哪个实现，就重写哪个。例如 `SiluAndMul` 默认运行 `forward_cuda`，所以重写 `forward_cuda`。
 - `__init__` 只用来创建子类自己的东西，例如 dispatcher。参数原样传给 SGLang 的构造函数。

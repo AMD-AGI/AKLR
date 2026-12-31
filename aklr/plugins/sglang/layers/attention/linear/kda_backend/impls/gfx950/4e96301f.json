@@ -1,0 +1,184 @@
+{
+  "operator": "sglang.kda_convolve_prefill@1",
+  "description": "Kimi-K3's at TP 8, 4608 channels: a workgroup computes 8 ranges of 32 tokens side by side over 256 channels, bit for bit what sglang's kernel does. q, k and v come out as tensors of their own, contiguous, where sglang's are columns of one, which its next kernel copies",
+  "authors": [
+    "kyle-256",
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.kda_convolve_prefill@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            2049,
+            4096
+          ]
+        },
+        "conv_dim": {
+          "fixed": 4608
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        }
+      },
+      "inputs": {
+        "mixed_qkv": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "conv_weights": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "query_start_loc": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "extend_prefix_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/tokens_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.kda_convolve_prefill@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            4097,
+            8192
+          ]
+        },
+        "conv_dim": {
+          "fixed": 4608
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        }
+      },
+      "inputs": {
+        "mixed_qkv": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "conv_weights": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "query_start_loc": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "extend_prefix_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/tokens_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.kda_convolve_prefill@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            8193,
+            16384
+          ]
+        },
+        "conv_dim": {
+          "fixed": 4608
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        }
+      },
+      "inputs": {
+        "mixed_qkv": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "conv_weights": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "query_start_loc": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "extend_prefix_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/tokens_8193_16384.json"
+      ]
+    }
+  ],
+  "language": "hip",
+  "requires": {
+    "hip": ">=7.15"
+  },
+  "entry": "kernel.hip::run",
+  "sources": {
+    "kernel.hip": "// The convolution of a KDA layer's q, k and v in a prefill (depthwise, 4 taps, SiLU), bit for bit as sglang's Triton kernel\n// _causal_conv1d_fwd_kernel computes it, 8 channels a thread. A workgroup walks 8 ranges of 32 tokens side by side over 256\n// channels; the one that has a sequence's first tokens also writes the sequence's next state.\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n#include <cstdint>\n#include <tuple>\n\nnamespace {\n\nconstexpr int kTaps = 4;\nconstexpr int kVec = 8;      // channels a thread: 16 bytes of bf16\nconstexpr int kStreams = 8;  // token ranges a workgroup walks side by side\nconstexpr int kSpan = 32;    // tokens a range\nconstexpr int kFeats = 256;  // channels a workgroup\nconstexpr int kAhead = 8;    // tokens loaded at once\nconstexpr int kThreads = kStreams * kFeats / kVec;\nconstexpr int kTokens = kStreams * kSpan;  // tokens a workgroup\n\ntypedef unsigned short u16x8 __attribute__((ext_vector_type(8), aligned(2)));  // a column of sglang's tensor may start anywhere\n\nstruct Params {\n  const unsigned short* x;  // [tokens, dim], rows stride_x elements apart\n  const float* w;           // [dim, 4], the oldest input's tap first\n  unsigned short* state;    // [lines, 3, dim], oldest first, by the two strides\n  unsigned short* out[3];   // q, k, v: [tokens, qdim] each\n  const int* loc;           // [seqs + 1]\n  const int* lines;         // [seqs], -1 sglang's pad slot\n  const int* prefix;        // [seqs]: 0 is a sequence without a state\n  long stride_x, stride_line, stride_row;\n  int seqs, qdim;\n};\n\n__device__ __forceinline__ float up(unsigned short u) { return __uint_as_float(static_cast<unsigned>(u) << 16); }\n\n// a / (1 + exp(-a)) as sglang's Triton kernel compiles it: exp2 of a * -log2(e), with a subnormal result\n// compensated by 2**64, then the correctly rounded division.\n__device__ __forceinline__ float silu_native(float a) {\n  const float c = __uint_as_float(0xbfb8aa3bu);  // -log2(e)\n  const float z = a * c;\n  const bool big = -126.0f > z;\n  const float t = __builtin_fmaf(a, c, big ? 64.0f : 0.0f);\n  const float e = __builtin_amdgcn_ldexpf(__builtin_amdgcn_exp2f(t), big ? -64 : 0);\n  return a / (1.0f + e);\n}\n\n// a tap's product and its sum round separately, as the Triton kernel's do\n__device__ __forceinline__ float tap(float x, float w, float acc) {\n#pragma clang fp contract(off)\n  const float p = x * w;\n  return acc + p;\n}\n\n__global__ __launch_bounds__(kThreads) void kda_prefill_conv(const Params p) {\n  int chunk = blockIdx.x, seq = 0;\n  for (; seq < p.seqs; ++seq) {\n    const int n = (p.loc[seq + 1] - p.loc[seq] + kTokens - 1) / kTokens;\n    if (chunk < n) break;\n    chunk -= n;\n  }\n  if (seq == p.seqs) return;\n  const int line = p.lines[seq];\n  if (line < 0) return;  // sglang's pad slot: the sequence is left alone\n  const long start = p.loc[seq], end = p.loc[seq + 1];\n  const int stream = threadIdx.x / (kFeats / kVec), v = threadIdx.x % (kFeats / kVec);\n  const int f = blockIdx.y * kFeats + v * kVec;\n  const long first = start + static_cast<long>(chunk) * kTokens + stream * kSpan;\n  const long xs = p.stride_x;\n  float wt[kTaps][kVec];\n#pragma unroll\n  for (int k = 0; k < kTaps; ++k)\n#pragma unroll\n    for (int j = 0; j < kVec; ++j) wt[k][j] = p.w[(f + j) * kTaps + k];\n  const bool resumed = p.prefix[seq] > 0;\n  unsigned short* kept = p.state + line * p.stride_line + f;  // three rows, stride_row apart\n  u16x8 p0 = {}, p1 = {}, p2 = {};\n  if (first == start) {\n    if (resumed) {\n      p0 = *reinterpret_cast<const u16x8*>(kept);\n      p1 = *reinterpret_cast<const u16x8*>(kept + p.stride_row);\n      p2 = *reinterpret_cast<const u16x8*>(kept + 2 * p.stride_row);\n    }\n  } else if (first < end) {\n    p0 = *reinterpret_cast<const u16x8*>(p.x + (first - 3) * xs + f);\n    p1 = *reinterpret_cast<const u16x8*>(p.x + (first - 2) * xs + f);\n    p2 = *reinterpret_cast<const u16x8*>(p.x + (first - 1) * xs + f);\n  }\n  unsigned short* plane = p.out[f / p.qdim] + f % p.qdim;\n  for (int step = 0; step < kSpan; step += kAhead) {\n    u16x8 in[kAhead];\n#pragma unroll\n    for (int i = 0; i < kAhead; ++i) {\n      const long t = first + step + i;\n      in[i] = *reinterpret_cast<const u16x8*>(p.x + (t < end ? t : end - 1) * xs + f);\n    }\n#pragma unroll\n    for (int i = 0; i < kAhead; ++i) {\n      const long t = first + step + i;\n      u16x8 y;\n#pragma unroll\n      for (int j = 0; j < kVec; ++j) {\n        float acc = 0.0f;\n        acc = tap(up(p0[j]), wt[0][j], acc);\n        acc = tap(up(p1[j]), wt[1][j], acc);\n        acc = tap(up(p2[j]), wt[2][j], acc);\n        acc = tap(up(in[i][j]), wt[3][j], acc);\n        y[j] = __builtin_bit_cast(unsigned short, static_cast<__bf16>(silu_native(acc)));\n      }\n      if (t < end) *reinterpret_cast<u16x8*>(plane + t * p.qdim) = y;\n      p0 = p1;\n      p1 = p2;\n      p2 = in[i];\n    }\n  }\n  // The sequence's next state: the last three of (its three rows, or zeros when it starts) then its tokens. Only the\n  // thread that read a state row above writes it, and it reads what it keeps before it writes.\n  if (chunk == 0 && stream == 0) {\n    const long length = end - start;\n    u16x8 old[3] = {}, next[3];\n    if (resumed && length < 3) {\n#pragma unroll\n      for (int k = 0; k < 3; ++k) old[k] = *reinterpret_cast<const u16x8*>(kept + k * p.stride_row);\n    }\n#pragma unroll\n    for (int k = 0; k < 3; ++k) {\n      const long at = k + length;  // a position in old(3) then the tokens\n      next[k] = at < 3 ? old[at] : *reinterpret_cast<const u16x8*>(p.x + (start + at - 3) * xs + f);\n    }\n#pragma unroll\n    for (int k = 0; k < 3; ++k) *reinterpret_cast<u16x8*>(kept + k * p.stride_row) = next[k];\n  }\n}\n\nstd::tuple<at::Tensor, at::Tensor, at::Tensor> run(const at::Tensor& mixed_qkv, at::Tensor& conv_states,\n                                                   const at::Tensor& cache_indices, const at::Tensor& conv_weights,\n                                                   const at::Tensor& query_start_loc,\n                                                   const at::Tensor& extend_prefix_lens) {\n  const int64_t tokens = mixed_qkv.size(0), dim = mixed_qkv.size(1), seqs = cache_indices.size(0), qdim = dim / 3;\n  TORCH_CHECK(qdim % kFeats == 0 && qdim * 3 == dim && conv_weights.size(1) == kTaps,\n              \"4 taps, and q, k and v of a multiple of 256 channels each, not \", conv_weights.sizes());\n  for (const at::Tensor& t : {cache_indices, conv_weights, query_start_loc, extend_prefix_lens})\n    TORCH_CHECK(t.is_contiguous(), \"the weights and what is of the sequences are contiguous\");\n  // tensors of their own: under torch.compile no two outputs may share memory\n  at::Tensor out[3];\n  Params p{};\n  for (int i = 0; i < 3; ++i) {\n    out[i] = at::empty({tokens, qdim}, mixed_qkv.options());\n    p.out[i] = reinterpret_cast<unsigned short*>(out[i].data_ptr());\n  }\n  p.x = reinterpret_cast<const unsigned short*>(mixed_qkv.data_ptr());\n  p.stride_x = mixed_qkv.stride(0);\n  p.w = conv_weights.data_ptr<float>();\n  p.state = reinterpret_cast<unsigned short*>(conv_states.data_ptr());\n  p.stride_line = conv_states.stride(0);\n  p.stride_row = conv_states.stride(2);\n  p.loc = query_start_loc.data_ptr<int32_t>();\n  p.lines = cache_indices.data_ptr<int32_t>();\n  p.prefix = extend_prefix_lens.data_ptr<int32_t>();\n  p.seqs = static_cast<int>(seqs);\n  p.qdim = static_cast<int>(qdim);\n  const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(mixed_qkv.device());\n  // every sequence takes at most one workgroup more than its share; the ones left over return at once\n  const dim3 grid(static_cast<int>((tokens + kTokens - 1) / kTokens + seqs), static_cast<int>(dim / kFeats));\n  hipLaunchKernelGGL(kda_prefill_conv, grid, dim3(kThreads), 0, at::hip::getCurrentHIPStreamMasqueradingAsCUDA(), p);\n  C10_HIP_CHECK(hipGetLastError());\n  return {out[0], out[1], out[2]};\n}\n\n}  // namespace\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n  m.def(\n      \"run(Tensor mixed_qkv, Tensor(a!) conv_states, Tensor cache_indices, Tensor conv_weights, \"\n      \"Tensor query_start_loc, Tensor extend_prefix_lens) -> (Tensor, Tensor, Tensor)\",\n      &run);\n}\n"
+  }
+}
