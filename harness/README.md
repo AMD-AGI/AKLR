@@ -49,4 +49,4 @@ harness 是给 agent 用的部分：`skills/` 是做一类任务的流程，`kno
 
 `tests/kernel_optimization_book/` 测 book 的维护脚本，只需要 CPU，要装 pytest 和 PyYAML。从仓库的根目录运行 `python3 -m pytest harness/tests`，改了书的维护脚本时提交前运行。它和 book 一样不经过 ruff 的 lint。
 
-`tests/shepherd/` 测 automations 的脚本，见 [automations/README.md](automations/README.md) 第 6 节。
+`tests/shepherd/` 测 automations 的脚本，见 [automations/README.md](automations/README.md) 第 5 节。

@@ -55,19 +55,7 @@ bash harness/automations/shepherd/compile_workflows.sh
 
 加上 `--check` 时不写文件，只检查 `.lock.yml` 是不是最新的。修改 `playbooks/` 和 `scripts/` 不需要编译。
 
-## 4 仓库的设置
-
-agent 在 runner `aklr-cpu` 上的沙箱里运行，只能访问允许的网站，读不到模型的 key。其他设置：
-
-| 名字 | 种类 | 作用 |
-|---|---|---|
-| `shepherd` | environment | 限制哪些分支能使用自动化的 secret |
-| `SHEPHERD_LLM_API_KEY` | secret | 调用模型 |
-| `SHEPHERD_LLM_MODEL` | variable | `shepherd` 和 `diagnose-stops` 使用的模型。`fortnightly-stack-upgrade` 的模型写在源文件里 |
-| `SHEPHERD_APP_ID` | variable | 机器人 `aklr-shepherd[bot]` 的编号。开 PR 和写评论用它的身份 |
-| `SHEPHERD_APP_PRIVATE_KEY` | secret | 机器人的私钥 |
-
-## 5 规则
+## 4 规则
 
 1. 自动化不合并 PR，不批准 PR，不发布版本。
 2. agent 对 GitHub 只有读权限。写操作都通过 gh-aw 的 safe outputs，在源文件里写明可以做哪些、最多几次。
@@ -75,7 +63,7 @@ agent 在 runner `aklr-cpu` 上的沙箱里运行，只能访问允许的网站�
 4. agent 不修改 `.github/`，也不修改自动化的源文件和脚本。需要修改时，在报告里说明，由人来改。
 5. 机器人的私钥不能在 `aklr-cpu` 上使用，原因见 [../../docs/ci.md](../../docs/ci.md) 第 8.2 节。
 
-## 6 测试
+## 5 测试
 
 测试在 `harness/tests/shepherd/`，测 `stack_upgrade.py`，不访问 GitHub，也不运行 agent。只需要 CPU，要装 pytest。CI 不运行这些测试，修改 `scripts/` 后，提交前要在本地运行：
 
