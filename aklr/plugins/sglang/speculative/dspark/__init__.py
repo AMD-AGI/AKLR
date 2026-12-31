@@ -6,6 +6,7 @@ from aklr.plugins.sglang.speculative.dspark.api import (
     dspark_replay_inputs,
     dspark_shard_argmax,
     dspark_simulated_step,
+    dspark_step_inputs,
     dspark_step_results,
     dspark_verify_tail,
 )
@@ -15,6 +16,7 @@ __all__ = [
     "dspark_replay_inputs",
     "dspark_shard_argmax",
     "dspark_simulated_step",
+    "dspark_step_inputs",
     "dspark_step_results",
     "dspark_verify_tail",
 ]

@@ -12,6 +12,8 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.models.deepseek_v41.contract import (
     DEEPSEEK_V41_DRAFT_BLOCK_METADATA,
+    DEEPSEEK_V41_DRAFT_COMMIT,
+    DEEPSEEK_V41_DRAFT_HEAD,
     DEEPSEEK_V41_DRAFT_INJECT,
     DEEPSEEK_V41_HC_BOUNDARY,
     DEEPSEEK_V41_HC_BOUNDARY_POST,
@@ -21,21 +23,27 @@ from aklr.plugins.sglang.models.deepseek_v41.contract import (
 )
 
 __all__ = [
+    "DRAFT_HEAD_LOGGED",
     "MIN_FUSED_NORM_ROWS",
     "SGLANG_ACCEPT_TAIL_KNOB",
     "SGLANG_KNOBS",
     "SGLANG_PRESHUFFLE_KNOB",
     "Built",
     "deepseek_v41_draft_block_metadata",
+    "deepseek_v41_draft_commit",
+    "deepseek_v41_draft_head",
     "deepseek_v41_draft_inject",
     "deepseek_v41_hc_boundary",
     "deepseek_v41_hc_boundary_post",
     "deepseek_v41_hc_sinkhorn",
     "deepseek_v41_verify_metadata",
     "deepseek_v41_wo_a_mxfp8",
+    "enable_draft_head",
     "is_dsv41_flash",
+    "register_verify_start",
     "serves_flash",
     "slice_width",
+    "take_draft_head",
 ]
 
 _LOGGER = logging.getLogger(__name__)
@@ -105,6 +113,23 @@ def deepseek_v41_draft_block_metadata(
 ): ...
 
 
+@api(DEEPSEEK_V41_DRAFT_HEAD)
+def deepseek_v41_draft_head(
+    seq_lens,
+    req_pool_indices,
+    out_cache_loc,
+    req_to_token,
+    full_to_swa,
+    input_ids,
+    embedding,
+    row_values,
+    page_table,
+    rows_per_request=5,
+    swa_page_indices=None,
+    streams=None,
+): ...
+
+
 @api(DEEPSEEK_V41_DRAFT_INJECT)
 def deepseek_v41_draft_inject(
     kv_0,
@@ -124,6 +149,34 @@ def deepseek_v41_draft_inject(
     rows_per_request=6,
     layout="row_major",
     eps=1e-6,
+    swa_slots=None,
+): ...
+
+
+@api(DEEPSEEK_V41_DRAFT_COMMIT)
+def deepseek_v41_draft_commit(
+    hidden,
+    main_proj,
+    main_proj_scale,
+    main_norm_weight,
+    wkv,
+    wkv_scale,
+    kv_norm_weight_0,
+    kv_norm_weight_1,
+    kv_norm_weight_2,
+    freqs,
+    positions,
+    cache_loc,
+    full_to_swa,
+    commit_lens,
+    swa_cache_0,
+    swa_cache_1,
+    swa_cache_2,
+    rows_per_request=6,
+    tp_size=4,
+    layout="row_major",
+    eps=1e-6,
+    main_eps=1e-20,
     swa_slots=None,
 ): ...
 
@@ -445,18 +498,23 @@ def _apply_wo_a_bf16_matmul(
 # --- DSpark step metadata -------------------------------------------------------------------------------------
 
 # On SGLang's dsv4 HIP radix backend, in one launch each: a verify's metadata
-# (make_forward_metadata_from_raw_verify, about 40 launches of SGLang's) is deepseek_v41_verify_metadata's, a draft
-# block's (init_forward_metadata_dspark_draft_block, about 12) deepseek_v41_draft_block_metadata's, as SGLang's
-# DSV4Metadata over the op's outputs. The launch also computes the step's SWA write slots (and a verify's request
-# row of each token), which SGLang's init_forward_metadata_in_graph asks translate_loc_from_full_to_swa (and
-# token_req_indices) for right after: inside that init they answer from the step's metadata. Another model, pool or
-# attention setup, and a call of the op's that falls back, stay on SGLang.
+# (make_forward_metadata_from_raw_verify, about 40 launches of SGLang's) is deepseek_v41_verify_metadata's (or
+# monokernels/deepseek_v41_flash's registered start_verify), a draft block's (init_forward_metadata_dspark_draft_block,
+# about 12) deepseek_v41_draft_block_metadata's (or deepseek_v41_draft_head's when the draft monokernel enables it on
+# a 5-row graph), as SGLang's DSV4Metadata over the op's outputs. The launch also computes the step's SWA write slots
+# (and a verify's request row of each token), which SGLang's init_forward_metadata_in_graph asks
+# translate_loc_from_full_to_swa (and token_req_indices) for right after: inside that init they answer from the step's
+# metadata. Another model, pool or attention setup, and a call of the op's that falls back, stay on SGLang.
 
 _HIP = "sglang.srt.layers.attention.deepseek_v4_backend_hip_radix"
 _POOL = "sglang.srt.mem_cache.deepseek_v4_memory_pool"
 _PAGE = 256  # a full pool page's positions
-# the backend whose init_forward_metadata_in_graph runs
+# the backend whose init_forward_metadata_in_graph runs, and its forward batch
 _IN_GRAPH = contextvars.ContextVar("aklr_deepseek_v41_in_graph", default=None)
+# the forward batch's attribute that holds a started verify (registered via ``register_verify_start``)
+_VERIFY_STARTED = "_aklr_verify_started"
+_DRAFT_STARTED = "_aklr_draft_started"
+_VERIFY_START_FN = None
 # the step's metadata holds the launch's (KV slots, their SWA slots, request rows or None, request slots or None)
 _HELD_SLOTS = "_aklr_slots"
 # the ops' row_values, row_slots and sparse_indices, by SGLang's DSV4AttnMetadata fields
@@ -544,21 +602,24 @@ def _make_forward_metadata_from_raw_verify(self, raw_metadata):
     ):
         return FallbackReason.OUT_OF_CONTRACT
     i32 = {"dtype": torch.int32, "device": loc.device}
-    out = deepseek_v41_verify_metadata(
-        seq,
-        req,
-        loc,
-        self.req_to_token,
-        pool.full_to_swa_index_mapping,
-        sparse_indices=torch.empty((len(_SPARSE_FIELDS), rows, topk), **i32),
-        page_table=torch.empty((rows, pages), **i32),
-        page_table_c1=torch.empty((rows, pages, 4), **i32),
-        page_table_c2=torch.empty((rows, pages, 2), **i32),
-        c128_page_indices=torch.empty((rows, _ceil_div(2 * pages, 64) * 64), **i32),
-        rows_per_request=qo,
-    )
-    if isinstance(out, FallbackReason):
-        return out
+    call = {
+        "seq_lens": seq,
+        "req_pool_indices": req,
+        "out_cache_loc": loc,
+        "req_to_token": self.req_to_token,
+        "full_to_swa": pool.full_to_swa_index_mapping,
+        "sparse_indices": torch.empty((len(_SPARSE_FIELDS), rows, topk), **i32),
+        "page_table": torch.empty((rows, pages), **i32),
+        "page_table_c1": torch.empty((rows, pages, 4), **i32),
+        "page_table_c2": torch.empty((rows, pages, 2), **i32),
+        "c128_page_indices": torch.empty((rows, _ceil_div(2 * pages, 64) * 64), **i32),
+        "rows_per_request": qo,
+    }
+    out = _start_verify(self, call)
+    if out is None:
+        out = deepseek_v41_verify_metadata(**call)
+        if isinstance(out, FallbackReason):
+            return out
     values, slots, sparse, swa, page_table, page_table_c1, page_table_c2, c128 = out
     core = hip.DSV4AttnMetadata(
         page_size=_PAGE,
@@ -621,17 +682,19 @@ def _init_forward_metadata_dspark_draft_block(
         or out_cache_loc.shape[0] < rows
     ):
         return FallbackReason.OUT_OF_CONTRACT
-    out = deepseek_v41_draft_block_metadata(
-        seq_lens,
-        req_pool_indices,
-        out_cache_loc[:rows],
-        self.req_to_token,
-        pool.full_to_swa_index_mapping,
-        page_table=torch.empty((rows, pages), dtype=torch.int32, device=out_cache_loc.device),
-        rows_per_request=block_size,
-    )
-    if isinstance(out, FallbackReason):
-        return out
+    out = _start_draft_head(self, seq_lens, req_pool_indices, out_cache_loc, pages, block_size)
+    if out is None:
+        out = deepseek_v41_draft_block_metadata(
+            seq_lens,
+            req_pool_indices,
+            out_cache_loc[:rows],
+            self.req_to_token,
+            pool.full_to_swa_index_mapping,
+            page_table=torch.empty((rows, pages), dtype=torch.int32, device=out_cache_loc.device),
+            rows_per_request=block_size,
+        )
+        if isinstance(out, FallbackReason):
+            return out
     values, swa, page_table = out
     core = hip.DSV4AttnMetadata(
         page_size=_PAGE,
@@ -667,20 +730,39 @@ def _init_forward_metadata_dspark_draft_block(
 )
 def _init_forward_metadata_in_graph(orig, self, forward_batch):
     """SGLang's in-graph init, the step's SWA slots and request rows answered from its metadata (``_held``)."""
+    # a start that an earlier forward left untaken holds the earlier ids' embeddings
+    for started in (_VERIFY_STARTED, _DRAFT_STARTED):
+        if hasattr(forward_batch, started):
+            delattr(forward_batch, started)
     if not serves_flash():
         return orig(self, forward_batch)
-    token = _IN_GRAPH.set(self)
+    token = _IN_GRAPH.set((self, forward_batch))
     try:
         return orig(self, forward_batch)
     finally:
         _IN_GRAPH.reset(token)
 
 
+def register_verify_start(fn) -> None:
+    """Register the monokernel's ``start_verify(batch, call)`` hook for in-graph verify metadata init."""
+    global _VERIFY_START_FN
+    _VERIFY_START_FN = fn
+
+
+def _start_verify(backend, call: dict):
+    """Inside a verify graph's in-graph init, ``call``'s outputs from the launch that also does the model's work up to
+    its first layer (registered via ``register_verify_start``); None where that is not served."""
+    held, batch = _IN_GRAPH.get() or (None, None)
+    if held is not backend or _VERIFY_START_FN is None:
+        return None
+    return _VERIFY_START_FN(batch, call)
+
+
 def _held(index: int, of, pool=None):
     """Inside an in-graph init, the launch's SWA slots (``index`` 1, ``of`` the step's KV slots, which a verify's
     raw metadata holds as an int32 copy) or request rows (``index`` 2, ``of`` the step's request slots, the very
     tensor), else None."""
-    backend = _IN_GRAPH.get()
+    backend, _ = _IN_GRAPH.get() or (None, None)
     if backend is None or (pool is not None and pool is not backend.token_to_kv_pool):
         return None
     core = getattr(backend.forward_metadata, "core_attn_metadata", None)
@@ -720,10 +802,11 @@ def _token_req_indices(forward_batch, *, num_tokens=None):
 
 # A verify's committed target KV into DeepSeek-V4.1-Flash's three draft stages' SWA caches. SGLang's
 # TargetHiddenKvInjector._inject_mla makes the committed rows' SWA slots (committed_swa_locations), projects the
-# target hidden into each stage's KV and stores each stage's (a fused norm, rope and FP8 store per stage); here
-# the slots and the stores are one deepseek_v41_draft_inject launch on the same projections. Where the op falls
-# back, SGLang's own slots and stores run on the projections made; another model, pool, draft or commit stays on
-# SGLang.
+# target hidden into each stage's KV and stores each stage's (a fused norm, rope and FP8 store per stage); here all
+# of it is one deepseek_v41_draft_commit launch, where the projections are aiter's preshuffled MXFP8 linears.
+# Where that op falls back, the slots and the stores are one deepseek_v41_draft_inject launch on SGLang's
+# projections; where that one falls back too, SGLang's own slots and stores run on the projections made. Another
+# model, pool, draft or commit stays on SGLang.
 
 _INJECTOR = "sglang.srt.speculative.dspark_components.dspark_kv_inject"
 _DRAFT_STAGES = 3  # DeepSeek-V4.1-Flash's DSpark draft stages
@@ -756,6 +839,62 @@ class _Stages:
             self.why = "kv_norm weights not [512] bf16"
         elif any(not torch.equal(a.freqs_cis, first.freqs_cis) for a in self.attns):
             self.why = "the stages' rotary tables differ"
+        self.projections = None if self.why is not None else _Projections(model, self.attns)
+
+
+class _Projections:
+    """The draft's projections of the target hidden as deepseek_v41_draft_commit takes them: main_proj and the
+    stages' wkv in aiter's (16, 16) shuffle with their block scales, main_norm's weight; else ``why`` it cannot.
+    Decided once, as the stages are."""
+
+    def __init__(self, model, attns):
+        import torch
+        import torch.distributed as dist
+        from sglang.kernels.ops.speculative.dspark.dspark_draft_model import _stacked_wkv_weight
+        from sglang.srt.runtime_context import get_parallel
+
+        self.tp_size = get_parallel().tp_group.world_size
+        first = model.stages[0]
+        linears = [first.main_proj, *(a.wkv for a in attns)]
+        self.why = None
+        self.warmed = set()  # the rows the op was first called at, outside a capture
+        if not all(
+            getattr(x, "block_fp8_mxfp8_ready", False)
+            and getattr(x, "mxfp8_aiter_preshuffled", False)
+            and getattr(x, "bias", None) is None
+            for x in linears
+        ):
+            self.why = "a projection not in aiter's preshuffled MXFP8"
+            return
+        if not dist.is_initialized() or dist.get_world_size() != self.tp_size:
+            self.why = "the TP group is not the default process group"
+            return
+        norm, stacked = first.main_norm, _stacked_wkv_weight(wkv_linears=linears[1:])
+        self.weights = {
+            "main_proj": first.main_proj.weight.data,
+            "main_proj_scale": first.main_proj.weight_scale_mx_e8m0.data,
+            "main_norm_weight": norm.weight.data,
+            "wkv": stacked.weight.data,
+            "wkv_scale": stacked.mxfp8_scale,
+        }
+        self.main_eps = float(norm.variance_epsilon)
+        if any(t is None or not t.is_contiguous() for t in self.weights.values()):
+            self.why = "a projection's weight or scales missing or not contiguous"
+        elif norm.weight.dtype != torch.bfloat16:
+            self.why = "main_norm's weight not bf16"
+
+    def take(self, rows: int) -> bool:
+        """Whether the op may be called at ``rows`` rows: its first call makes the ranks' shared buffer, which a
+        graph capture cannot."""
+        import torch
+
+        if self.why is not None:
+            return False
+        if rows not in self.warmed:
+            if torch.cuda.is_current_stream_capturing():
+                return False
+            self.warmed.add(rows)
+        return True
 
 
 def _stages(model, pool) -> _Stages | None:
@@ -803,6 +942,66 @@ def _aligned(tensors: list) -> list:
     return out
 
 
+def _stores(model, pool, *, positions, cache_loc, rows_per_request: int):
+    """The draft's stages and what both inject ops take for their stores but the commit lengths; None where the ops
+    take no stage or pool buffer of these."""
+    import torch
+
+    stages = _stages(model, pool)
+    if stages is None:
+        return None
+    caches = [_pages(pool.get_swa_raw_buffer(a.layer_id), pool.swa_page_size) for a in stages.attns]
+    if any(cache is None for cache in caches):
+        return None
+    return stages, {
+        **{f"kv_norm_weight_{s}": a.kv_norm.weight.data for s, a in enumerate(stages.attns)},
+        "freqs": torch.view_as_real(stages.attns[0].freqs_cis).flatten(-2),
+        "positions": positions,
+        "cache_loc": cache_loc,
+        "full_to_swa": pool.full_to_swa_index_mapping,
+        **{f"swa_cache_{s}": cache for s, cache in enumerate(caches)},
+        "rows_per_request": rows_per_request,
+        "eps": float(stages.attns[0].eps),
+    }
+
+
+def _projected(projections: _Projections, hidden) -> dict:
+    """What deepseek_v41_draft_commit takes of ``hidden``'s projections."""
+    return {
+        "hidden": hidden,
+        **projections.weights,
+        "tp_size": projections.tp_size,
+        "layout": "shuffled_16x16",
+        "main_eps": projections.main_eps,
+    }
+
+
+def draft_commit_call(injector, *, hidden, cache_loc, positions, rows_per_request: int) -> dict | None:
+    """deepseek_v41_draft_commit's arguments for a verify's commit through SGLang's ``injector``
+    (``TargetHiddenKvInjector.inject_target_hidden``), for a launch that makes the commit lengths itself; None where
+    ``_inject_mla`` would not come to the op, or SGLang would cut or convert these tensors first."""
+    import torch
+
+    pool = injector.draft_model_runner.token_to_kv_pool
+    if (
+        not serves_flash()
+        or not hasattr(pool, "set_swa_key_buffer_radix_fused_norm_rope")
+        or getattr(pool, "swa_req_ring_size", None) is not None
+        or any(t.dtype != torch.int64 or t.shape != hidden.shape[:1] for t in (cache_loc, positions))
+    ):
+        return None
+    stores = _stores(
+        injector.draft_model,
+        pool,
+        positions=positions,
+        cache_loc=cache_loc,
+        rows_per_request=rows_per_request,
+    )
+    if stores is None or not stores[0].projections.take(hidden.shape[0]):
+        return None
+    return {**_projected(stores[0].projections, hidden), **stores[1]}
+
+
 @sglang_route(f"{_INJECTOR}.TargetHiddenKvInjector._inject_mla", versions=_VERSIONS)
 def _inject_mla(
     self,
@@ -818,7 +1017,8 @@ def _inject_mla(
     swa_loc=None,
 ):
     """A verify's commit (paged SWA, the committed rows of a dense verify) into DeepSeek-V4.1-Flash's draft: the
-    projections SGLang makes, then the op's one launch, else SGLang's slots and stores on them."""
+    projections and the stores in deepseek_v41_draft_commit's one launch, else the projections SGLang makes, then
+    deepseek_v41_draft_inject's launch, else SGLang's slots and stores on them."""
     if (
         not serves_flash()
         or swa_loc is not None
@@ -829,34 +1029,29 @@ def _inject_mla(
     ):
         return FallbackReason.OUT_OF_CONTRACT
     model = self.draft_model
-    stages = _stages(model, pool)
-    if stages is None:
+    stores = _stores(
+        model, pool, positions=positions, cache_loc=cache_loc, rows_per_request=cache_loc_2d.shape[1]
+    )
+    if stores is None:
         return FallbackReason.OUT_OF_CONTRACT
-    caches = [_pages(pool.get_swa_raw_buffer(a.layer_id), pool.swa_page_size) for a in stages.attns]
-    if any(cache is None for cache in caches):
-        return FallbackReason.OUT_OF_CONTRACT
+    stages, shared = stores
     import torch
     from sglang.kernels.ops.speculative.dspark.dspark_draft_model import CommitKvProj
 
     with torch.inference_mode():
+        indices = {"positions": positions, "cache_loc": cache_loc, "commit_lens": commit_lens}
+        shared |= dict(zip(indices, _aligned(list(indices.values()))))
+        if stages.projections.take(target_hidden.shape[0]):
+            out = deepseek_v41_draft_commit(**_projected(stages.projections, target_hidden), **shared)
+            if not isinstance(out, FallbackReason):
+                return None
         kvs = CommitKvProj.execute(
             main_x=model.project_target_hidden(target_hidden),
             wkv_linears=[a.wkv for a in stages.attns],
             allow_strided_output=True,
         )
-        aligned_positions, aligned_loc, aligned_commit = _aligned([positions, cache_loc, commit_lens])
         out = deepseek_v41_draft_inject(
-            **{f"kv_{s}": kv for s, kv in enumerate(kvs)},
-            **{f"kv_norm_weight_{s}": a.kv_norm.weight.data for s, a in enumerate(stages.attns)},
-            freqs=torch.view_as_real(stages.attns[0].freqs_cis).flatten(-2),
-            positions=aligned_positions,
-            cache_loc=aligned_loc,
-            full_to_swa=pool.full_to_swa_index_mapping,
-            commit_lens=aligned_commit,
-            **{f"swa_cache_{s}": cache for s, cache in enumerate(caches)},
-            rows_per_request=cache_loc_2d.shape[1],
-            layout="padded_pages",
-            eps=float(stages.attns[0].eps),
+            **{f"kv_{s}": kv for s, kv in enumerate(kvs)}, **shared, layout="padded_pages"
         )
         if isinstance(out, FallbackReason):
             # SGLang's slots and stores, on contiguous projections as SGLang makes them on ROCm
@@ -873,3 +1068,106 @@ def _inject_mla(
                 kvs=[kv.contiguous() for kv in kvs], swa_loc=slots, positions=positions, pool=pool
             )
     return None
+
+
+# --- DSpark draft graph head ----------------------------------------------------------------------------------
+
+DRAFT_HEAD_LOGGED: set[str] = set()
+_DRAFT_HEAD_ATTR = "_aklr_draft_head"
+_FULL_EMBEDDING = "_mono_full_embedding"
+
+
+class _DraftHead:
+    """One rank's DSpark draft model head state: TP size and captured output tensors kept alive."""
+
+    def __init__(self, tp_size: int):
+        self.tp_size = tp_size
+        self.kept: list = []
+
+
+def enable_draft_head(model, *, tp_size: int) -> None:
+    """Mark ``model`` (``DeepseekV4ForCausalLMDSpark``) so its 5-row graph head may run as one launch."""
+    model.__dict__[_DRAFT_HEAD_ATTR] = _DraftHead(tp_size)
+
+
+def take_draft_head(model, input_ids, forward_batch):
+    """The (5, 4, 5120) bf16 residual streams that ``_start_draft_head`` wrote for these ``input_ids``, or None."""
+    held = None if forward_batch is None else getattr(forward_batch, _DRAFT_STARTED, None)
+    if held is None:
+        return None
+    delattr(forward_batch, _DRAFT_STARTED)
+    saved_model, ids, streams = held
+    same = saved_model is model and (ids.data_ptr(), ids.shape) == (input_ids.data_ptr(), input_ids.shape)
+    return streams if same else None
+
+
+def _start_draft_head(backend, seq_lens, req_pool_indices, out_cache_loc, pages: int, block_size: int):
+    """Inside a 5-row draft graph's in-graph metadata init (and its eager warmup), ``deepseek_v41_draft_head``'s
+    16 B-aligned metadata views and its broadcast residual streams on the batch; None where anything differs."""
+    held_backend, batch = _IN_GRAPH.get() or (None, None)
+    if (
+        held_backend is not backend
+        or seq_lens.shape != (1,)
+        or block_size != 5
+        or out_cache_loc.shape != (5,)
+    ):
+        return None
+    runner = getattr(backend, "model_runner", None)
+    model = getattr(runner, "model", None)
+    state = None if model is None else model.__dict__.get(_DRAFT_HEAD_ATTR)
+    if batch is None or state is None or state.tp_size != 4 or getattr(model, "hc_mult", None) != 4:
+        return None
+    from sglang.srt.environ import envs
+
+    graph_runner = getattr(runner, "decode_cuda_graph_runner", None)
+    if (
+        envs.SGLANG_OPT_DSV41_DSPARK_DRAFT_PREP_FORK.get()
+        or getattr(graph_runner, "_metadata_prep_fork", None) is not None
+    ):
+        return None
+    ids = getattr(batch, "input_ids", None)
+    embed_tokens = getattr(model, "embed_tokens", None)
+    table = None if embed_tokens is None else embed_tokens.__dict__.get(_FULL_EMBEDDING)
+    import torch
+
+    if (
+        getattr(batch, "input_embeds", None) is not None
+        or ids is None
+        or ids.shape != (5,)
+        or ids.dtype != torch.int64
+        or not ids.is_contiguous()
+        or ids.device != out_cache_loc.device
+        or table is None
+        or table.dtype != torch.bfloat16
+        or table.dim() != 2
+        or table.shape[1] != 5120
+        or not table.is_contiguous()
+        or table.device != out_cache_loc.device
+    ):
+        return None
+    row_values = torch.empty((4, 8), dtype=torch.int32, device=out_cache_loc.device)
+    page_table = torch.empty((5, pages), dtype=torch.int32, device=out_cache_loc.device)
+    streams = table.new_empty((5, 4, 5120))
+    got = deepseek_v41_draft_head(
+        seq_lens,
+        req_pool_indices,
+        out_cache_loc,
+        backend.req_to_token,
+        backend.token_to_kv_pool.full_to_swa_index_mapping,
+        ids,
+        table,
+        row_values,
+        page_table,
+        rows_per_request=5,
+        streams=streams,
+    )
+    if isinstance(got, FallbackReason):
+        return None
+    row_values, swa, page_table, streams = got
+    if torch.cuda.is_current_stream_capturing():
+        state.kept.append((row_values, swa, page_table, streams))
+        if "draft head 5" not in DRAFT_HEAD_LOGGED:
+            DRAFT_HEAD_LOGGED.add("draft head 5")
+            _LOGGER.info("aklr: DSpark draft graph of 5 rows: its head in one launch")
+    setattr(batch, _DRAFT_STARTED, (model, ids, streams))
+    return [row_values[r, :5] for r in range(4)], swa, page_table

@@ -2,10 +2,14 @@
 """DeepSeek-V4.1-Flash on gfx950: the monokernel spec and its forward (RFC #43949).
 
 A routed DSpark verify step runs ``_Built.forward``, which takes and returns
-what ``DeepseekV4ForCausalLM.forward`` does: SGLang's input preparation, the embedding,
-every layer in one or two launches, the head's combine and norm, and SGLang's logits
-processor, with SGLang's own modules where SGLang owns the state. Every launch is an
-AKLR op (``contract.py``, ``api.py``).
+what ``DeepseekV4ForCausalLM.forward`` does: SGLang's input preparation, the embedding
+(with the verify metadata and Engram projections in ``deepseek_v41_flash_verify_start``
+on a one-request verify graph, else ``deepseek_v41_flash_verify_head`` and
+``deepseek_v41_flash_engram_kv`` where served), every layer in one or two launches, the
+head's combine and norm, and SGLang's logits processor (or ``hold_head`` for
+``deepseek_v41_flash_target_end`` or ``..._target_tail`` on a one-request verify graph), with
+SGLang's own modules where SGLang owns the state. Every launch is an AKLR op
+(``contract.py``, ``api.py``).
 
 - A layer is K1, then K2. K1 (``deepseek_v41_flash_attn_front`` and its index-source forms)
   runs the attention seam and front and writes the step's SWA KV records and K2's key
@@ -13,11 +17,14 @@ AKLR op (``contract.py``, ``api.py``).
   attention core, wo_a, wo_b, the FFN seam, the MoE and both all-reduces. Where AKLR
   serves it, a layer that is not token parallel runs as one launch instead
   (``deepseek_v41_flash_layer``; an index source's on a step of one request, its top-512
-  selected in it, ``deepseek_v41_flash_index_layer`` / ``deepseek_v41_flash_compress_index_layer``).
-  K1 folds the previous layer's pending post into the residual; where none is owed (the
-  first layer's broadcast embedding; an Engram layer, whose write runs on the settled
-  residual) it takes the residual as is, collapsed with the previous pre (copy 0 on
-  the first).
+  selected in it, ``deepseek_v41_flash_index_layer`` / ``deepseek_v41_flash_compress_index_layer``;
+  an Engram layer's with its gate in the same launch on a one-request step between
+  single-launch layers, ``deepseek_v41_flash_engram_layer`` /
+  ``deepseek_v41_flash_engram_compress_index_layer``). K1 folds the previous layer's
+  pending post into the residual; where none is owed (the first layer's broadcast
+  embedding; an Engram layer whose gate ran in ``deepseek_v41_flash_post_gate`` on the
+  settled residual) it takes the residual as is, collapsed with the previous pre (copy 0
+  on the first).
 - A layer's MoE output stays its TP partials where the next layer runs as one launch
   (``out_partial`` / ``x_partial``): that launch sums them, in place of the MoE's last
   all-reduce (a K1's sum costs more than K2's own). Between two layers of one launch each
@@ -56,6 +63,7 @@ import functools
 import importlib.util
 import logging
 import re
+import weakref
 from typing import Any
 
 import msgspec
@@ -82,6 +90,7 @@ except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
         StepMetadata,
     )
 
+from aklr.plugins.sglang.models.deepseek_v41.api import register_verify_start
 from aklr.plugins.sglang.monokernels.deepseek_v41_flash import HF_CONFIG
 
 logger = logging.getLogger(__name__)
@@ -105,6 +114,8 @@ PLAN_CTAS = 256  # the walk plan's workgroups
 HF_CONFIG_HEADS = 64  # the attention's heads over the TP group
 TOKEN_PAR_FROM = 12  # a target step runs token parallel from this many rows, a multiple of the TP size
 INDEX_QUERY_FROM = 5  # K1 computes an index source's index query from this many rows
+# Only this plain layer returns every captured column on every rank when the residual is split.
+SHARDED_CAPTURE_HASH = "9ca8f8bd47e41a3d8178533427f1f1985732e8bdf5e5a7f48445865456999d93"
 SHARD_ROWS = 16  # the rows of a sharded seam's step at most: one token tile
 WALK_ROWS = 6  # an index source's rows its one launch scores off each key load: one request's at most
 
@@ -575,6 +586,21 @@ def post_combine(layer, pending, pre, hc: int):
     return streams, mhc_combine(streams.flatten(1), pre, hc, streams.dtype)
 
 
+def hold_head(layer, pending, pre, hc: int, norm):
+    """``post_combine``'s streams and ``norm`` of its combine, left to the launch of a DSpark verify graph's tail
+    (speculative/dspark's ``hold_head``): both unwritten. None where they have to be computed here."""
+    from aklr.plugins.sglang.speculative.dspark.api import hold_head as hold
+
+    def issue(call):
+        residual, combined = post_combine(layer, pending, pre, hc)
+        call["residual_out"].copy_(residual)
+        call["hidden"].copy_(norm(combined))
+
+    x, residual, post, comb = pending
+    call = {"x": x, "residual": residual, "post": post.view(-1, hc), "comb": comb, "pre": pre}
+    return hold(call, norm, issue)
+
+
 def post_gate(engram, layer, pending, kv, input_ids):
     """``engram``'s gate on the streams the owed post ``pending`` (x, residual, post, comb) of ``layer``
     settles: ``deepseek_v41_flash_post_gate`` where AKLR serves the call, else SGLang's hc_post and engram_gate."""
@@ -609,13 +635,16 @@ def warm_posts(layer, weight, hc: int, *, engram=None, rows: int = 6) -> None:
         post_gate(engram, layer, pending, z(rows, (hc + 1) * h, dtype=bf), z(rows, dtype=torch.int64))
 
 
-def _fell_back(what: str, out, call=None) -> None:
+def fell_back(what: str, out, call=None) -> None:
     from aklr.core.runtime.dispatch import FallbackReason
 
     if isinstance(out, FallbackReason):
         # a captured graph cannot fall back within a step
         args = "" if call is None else "; " + _described(call)
         raise RuntimeError(f"DeepSeek-V4.1 monokernel: {what} fell back: {out.value}{args}")
+
+
+_fell_back = fell_back
 
 
 class _Launches:
@@ -692,6 +721,7 @@ class _Launches:
         self.no_ring = z(1, 1024, dtype=f32)
         # (kind of layer, rows, owed post, compressor): whether AKLR serves the layer as one launch (``fused_served``)
         self.fused: dict = {}
+        self.sharded_capture = False
         # what the last launch left the next: (its out is this rank's partial, its FFN seam sharded)
         self.left = (False, False)
 
@@ -953,8 +983,15 @@ class _Launches:
                 self.fused[key] = False
             else:
                 name, call = self._fused_call_for_check(L, M, fold, comp, page8)
-                reason = api_of(name).fallback_reason(**call)
+                from aklr.core.runtime.dispatch import FallbackReason
+
+                served = api_of(name).serving(**call)
+                reason = served if isinstance(served, FallbackReason) else None
                 self.fused[key] = reason is None
+                # Older implementations fill only the owner's columns when shard_in is true.
+                # Require the plain layer that returns the whole mean on every rank.
+                if not L.index and L.ratio and fold and M == 6 and self.tp == 4:
+                    self.sharded_capture = reason is None and served.content_hash == SHARDED_CAPTURE_HASH
                 if reason is not None and reason.value != "no_workload":
                     logger.warning(
                         "monokernel: AKLR serves no %s at %d rows (%s): K1 and K2 run there",
@@ -1264,7 +1301,7 @@ class _Launches:
                         self.k2i_off.add((M, call.get("rows_per_request"), call.get("page8")))
                         if not call.get("page8"):
                             k2i_unserved.setdefault((name, reason.value), []).append(M)
-        fold_off = sorted({M for kind, M, tok in self.fold_off if M in widths and tok == tok_par_of(M)})
+        fold_off = sorted({M for _, M, tok in self.fold_off if M in widths and tok == tok_par_of(M)})
         if fold_off:
             logger.warning(
                 "monokernel: AKLR serves no K1 of some kind of layer that folds the owed post at %s rows: SGLang's "
@@ -1868,6 +1905,32 @@ def _index_plane(*, L, M: int, meta, raw_idx) -> tuple:
     return payload, scale, page8
 
 
+# the forward batch holds a started verify's (input_ids, streams, projections by hash layer)
+_STARTED = "_aklr_verify_started"
+_BUILT: weakref.WeakSet = weakref.WeakSet()  # the target models built with Engram layers
+
+
+def start_verify(forward_batch, metadata: dict):
+    """``_Built.start_verify`` of the one model with Engram layers here, for the in-graph init of a verify step's
+    metadata (models/deepseek_v41's route); None where there is none or it does not serve the step."""
+    built = list(_BUILT)
+    return built[0].start_verify(forward_batch, metadata) if len(built) == 1 else None
+
+
+register_verify_start(start_verify)
+
+
+def _take_started(input_ids, forward_batch):
+    """The (streams, projections by hash layer) that ``start_verify`` wrote for these very ``input_ids``, or None."""
+    held = getattr(forward_batch, _STARTED, None)
+    if held is None:
+        return None
+    delattr(forward_batch, _STARTED)
+    ids, streams, kv = held
+    same = (ids.data_ptr(), ids.shape) == (input_ids.data_ptr(), input_ids.shape)
+    return (streams, kv) if same else None
+
+
 class _Built:
     """One rank's monokernels: the launches, each layer's weights, and the forward."""
 
@@ -1907,7 +1970,12 @@ class _Built:
         m = self.model
         self._warm_normal_moe()
         # a verify step's embeddings and Engram rows in one launch where AKLR serves it
-        head = None if input_embeds is not None else self._verify_head(input_ids, forward_batch)
+        # (with its metadata and the rows' projections: ``start_verify``)
+        started = _take_started(input_ids, forward_batch) if input_embeds is None else None
+        if started is not None:
+            head = (started[0], None)
+        else:
+            head = None if input_embeds is not None else self._verify_head(input_ids, forward_batch)
         x = None
         if head is None:
             x = input_embeds if input_embeds is not None else embed(m.embed_tokens, input_ids)
@@ -1917,12 +1985,13 @@ class _Built:
                 delattr(forward_batch, attr)
         hash_ids = None
         engram_rows = {}
-        if head is not None:
-            engram_rows = self._engram_rows(None, staged=head[1])
-        if not engram_rows and m.engram_hasher is not None:
-            hash_ids = m.engram_hasher(input_ids, forward_batch)
-            engram_rows = self._engram_rows(hash_ids)
-        engram_kv = self._engram_kv(engram_rows)
+        if started is None:
+            if head is not None:
+                engram_rows = self._engram_rows(None, staged=head[1])
+            if not engram_rows and m.engram_hasher is not None:
+                hash_ids = m.engram_hasher(input_ids, forward_batch)
+                engram_rows = self._engram_rows(hash_ids)
+        engram_kv = self._engram_kv(engram_rows) if started is None else started[1]
         aux = None if m.dspark_layers_to_capture is None else []
         plan.state["dspark_aux"] = aux
         pending = (None, hc_broadcast(x, m.hc_mult) if head is None else head[0], None, None)
@@ -1962,7 +2031,12 @@ class _Built:
             )
             pending = post if defer else (None, hidden, None, None)
         last = m.layers[m.end_layer - 1]
-        if pending[0] is None:
+        # captured layers' outputs are all that SGLang keeps of such a step: the head alone reads the normed rows
+        held = pending[0] is not None and aux is not None and not tok_par
+        held = hold_head(last, pending, pre, m.hc_mult, m.norm) if held else None
+        if held is not None:
+            residual, hidden = held
+        elif pending[0] is None:
             residual = pending[1]
             if tok_par and aux is None:
                 # the head's combine reads every row's residual and pre
@@ -1972,7 +2046,8 @@ class _Built:
         else:
             residual, combined = post_combine(last, pending, pre, m.hc_mult)
         pre_hc_head = residual.flatten(1)
-        hidden = m.norm(combined)
+        if held is None:
+            hidden = m.norm(combined)
         if aux is None:
             return hidden, pre_hc_head
         packed = self._packed[: hidden.shape[0]]
@@ -1995,7 +2070,7 @@ class _Built:
 
         m = self.model
         rows = engram_rows.get(engram.layer_hash_index)
-        if rows is None:
+        if rows is None and kv is None:
             before = pending[1]
             if pending[0] is not None:
                 before = m.layers[i - 1].hc_post(*pending)
@@ -2194,11 +2269,9 @@ class _Built:
         self._engram_stack = (out, [e.layer_hash_index for e in engrams])
         return {e.layer_hash_index: out[k] for k, e in enumerate(engrams)}
 
-    def _verify_head(self, input_ids, forward_batch):
-        """A DSpark verify step's head in one launch (``deepseek_v41_flash_verify_head``): (the tokens' embeddings
-        broadcast to the streams, this rank's rows of every Engram layer [layers, T, cols, dim] for
-        ``_engram_rows`` to reassemble), each as the embedding, EngramHasher's MODE_VERIFY hash and the gathers
-        write it; None where AKLR does not serve the step, whose embedding, hash and gathers then run apart."""
+    def _verify_inputs(self, input_ids, forward_batch) -> dict | None:
+        """What a DSpark verify step's embeddings, EngramHasher's MODE_VERIFY hash and the Engram gathers read, as
+        ``deepseek_v41_flash_verify_head``'s inputs and scalars; None where they are not its."""
         from sglang.srt.managers.req_types import MM_PAD_SHIFT_VALUE
 
         m = self.model
@@ -2222,20 +2295,99 @@ class _Built:
         tables = self._engram_tables(engrams)
         if tables is None:
             return None
-        t, image = input_ids.shape[0], hasher.image_token_id is not None
-        cols, dim = hasher.offsets.shape[1], engrams[0].embed.dim
-        call = {
+        image = hasher.image_token_id is not None
+        return {
             "input_ids": input_ids, "positions": forward_batch.positions,
             "req_slots": forward_batch.req_pool_indices, "history": hasher.history, "token_map": hasher.token_map,
             "multipliers": hasher.multipliers, "primes": hasher.primes, "offsets": hasher.offsets,
             "embedding": full, **tables, "rows_per_request": int(spec_info.draft_token_num), "image_tokens": image,
             "pad_id": int(hasher.pad_id), "image_token_id": hasher.image_token_id if image else 0,
-            "mm_pad_shift": MM_PAD_SHIFT_VALUE, "streams": full.new_empty(t, m.hc_mult, full.shape[1]),
-            "rows": full.new_empty(len(engrams), t, cols, dim),
+            "mm_pad_shift": MM_PAD_SHIFT_VALUE,
+        }  # fmt: skip
+
+    def _verify_head(self, input_ids, forward_batch):
+        """A DSpark verify step's head in one launch (``deepseek_v41_flash_verify_head``): (the tokens' embeddings
+        broadcast to the streams, this rank's rows of every Engram layer [layers, T, cols, dim] for
+        ``_engram_rows`` to reassemble), each as the embedding, EngramHasher's MODE_VERIFY hash and the gathers
+        write it; None where AKLR does not serve the step, whose embedding, hash and gathers then run apart."""
+        inputs = self._verify_inputs(input_ids, forward_batch)
+        if inputs is None:
+            return None
+        full, t, layers = inputs["embedding"], input_ids.shape[0], self._engram_layers()
+        cols = inputs["offsets"].shape[1]
+        call = {
+            **inputs, "streams": full.new_empty(t, self.model.hc_mult, full.shape[1]),
+            "rows": full.new_empty(len(layers), t, cols, layers[0].embed.dim),
         }  # fmt: skip
         if unserved("deepseek_v41_flash_verify_head", api_of("deepseek_v41_flash_verify_head")(**call), call):
             return None
         return call["streams"], call["rows"]
+
+    def _columns_by_rank(self, offsets, primes) -> bool:
+        """Whether rank r's shard of every Engram table is the rows of the hash columns r * cols / TP and up (SGLang's
+        ``shard_range``), found once, on an eager step: ``deepseek_v41_flash_verify_start`` looks each column up on
+        that rank alone."""
+        if hasattr(self, "_columns_split"):
+            return self._columns_split
+        if torch.cuda.is_current_stream_capturing():
+            return False
+        r, ok = self.launches, offsets.shape[1] % self.launches.tp == 0
+        k = offsets.shape[1] // r.tp
+        for of, sizes, e in zip(offsets.tolist(), primes.flatten(1).tolist(), self._engram_layers()):
+            ends = [*of, of[-1] + sizes[-1]]  # a column's rows start where the one before it ends
+            span = (ends[r.rank * k], ends[(r.rank + 1) * k]) if ok else None
+            ok = ok and span == (e.embed.row_start, e.embed.row_start + e.embed.rows)
+        self._columns_split = ok
+        return ok
+
+    def start_verify(self, forward_batch, metadata: dict):
+        """A DSpark verify step up to its first layer in one launch (``deepseek_v41_flash_verify_start``):
+        ``metadata``, the arguments of its deepseek_v41_verify_metadata launch, whose outputs are returned; the
+        embeddings and the Engram layers' projections are left on the batch for ``_backbone`` (``_take_started``).
+        None where AKLR does not serve that."""
+        import torch.distributed as dist
+
+        r, ids = self.launches, forward_batch.input_ids
+        if (
+            ids is None
+            or ids.shape[0] > ENGRAM_KV_ROWS
+            or r.tp < 2
+            or not dist.is_initialized()
+            or (dist.get_world_size(), dist.get_rank()) != (r.tp, r.rank)
+        ):
+            return None
+        inputs = self._verify_inputs(ids, forward_batch)
+        if inputs is None:
+            return None
+        req, slots = inputs.pop("req_slots"), metadata["req_pool_indices"]
+        if (
+            (req.data_ptr(), req.shape) != (slots.data_ptr(), slots.shape)
+            or inputs["rows_per_request"] != metadata["rows_per_request"]
+            or not self._columns_by_rank(inputs["offsets"], inputs["primes"])
+        ):
+            return None
+        slices = self._engram_slices()
+        if slices is None or "all" not in slices:
+            return None
+        w, sc, shuffled = slices["all"]
+        full, t = inputs["embedding"], ids.shape[0]
+        call = {
+            **metadata, **inputs, "w": w, "w_scale": sc.view(torch.uint8), "tp_size": r.tp,
+            "layout": "shuffled_16x16" if shuffled else "row_major",
+            # its rows start on 16 B each: the layers read them where they lie (``_aligned_all``)
+            "row_values": metadata["page_table"].new_empty(14, -(-t // 4) * 4),
+            "streams": full.new_empty(t, self.model.hc_mult, full.shape[1]),
+            "out": full.new_empty(2, t, r.tp * w.shape[0] // 2),
+        }  # fmt: skip
+        got = api_of("deepseek_v41_flash_verify_start")(**call)
+        if unserved("deepseek_v41_flash_verify_start", got, call):
+            return None
+        if not getattr(self, "_start_told", False):
+            self._start_told = True
+            logger.info("aklr: DSpark verify graph of %d rows: its head in one launch", t)
+        setattr(forward_batch, _STARTED, (ids, call["streams"], {0: call["out"][0], 1: call["out"][1]}))
+        values, *rest = got[:8]
+        return (values[:, :t], *rest)
 
     def _engram_tables(self, engrams) -> dict | None:
         """Each Engram layer's table and scales as device tensors (``table{k}``, ``table{k}_scale``,
@@ -2311,12 +2463,15 @@ class _Built:
 
     def _shard_next(self, j, M, tok_par) -> bool:
         """Whether the FFN seam of the layer before layer ``j``, which runs as one launch (``_fused_next``),
-        shards its residual (``shard_out``): a step of a token tile, not token parallel, layer ``j`` capturing
-        nothing, so its attention seam takes the sharded columns."""
+        leaves its residual sharded. A capturing layer also needs a seam that
+        makes the mean available on every rank."""
         targets = self.model.dspark_layers_to_capture
         if tok_par or self.launches.tp < 2 or M > SHARD_ROWS:
             return False
-        return targets is None or self._layers[j].i not in targets
+        layer = self._layers[j]
+        if targets is None or layer.i not in targets:
+            return True
+        return bool(M == 6 and self.launches.sharded_capture and not layer.index and layer.ratio)
 
     def _gather_rows(self, tensors: list) -> list:
         """A token-parallel step's ``tensors``, every row from its owner (each rank
@@ -2438,7 +2593,10 @@ def _build(model, hf_config, ctx) -> _Built:
     ]
     for rows in ctx.widths:
         warm_posts(last, last.input_layernorm.weight, m.hc_mult, engram=next(iter(engrams), None), rows=rows)
-    return _Built(model, launches, layers)
+    built = _Built(model, launches, layers)
+    if built._engram_layers():
+        _BUILT.add(built)
+    return built
 
 
 SPEC_WIDTHS = tuple(range(1, MAX_ROWS + 1))

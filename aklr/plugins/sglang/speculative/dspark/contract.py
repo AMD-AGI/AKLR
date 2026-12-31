@@ -13,7 +13,9 @@
   group SGLang launches one at a time in one launch: the step's results for the scheduler
   (``GenerationBatchResult.copy_to_cpu``), a DSpark draft or verify graph's replay inputs and its attention
   metadata's cache locations (``DecodeCudaGraphRunner.load_batch``), the step's simulated acceptance
-  (``begin_simulated_step``) and the next step's lengths and bonus tokens off the future relay (``FutureMap``)."""
+  (``begin_simulated_step``) and the next step's lengths and bonus tokens off the future relay (``FutureMap``);
+- all of these between a verify's replay and the next step's draft of one request, and that step's window of cache
+  slots, in one launch (``dspark_step_inputs``)."""
 
 from __future__ import annotations
 
@@ -35,12 +37,14 @@ from aklr.core.contract.spec import (
     TensorSpec,
     attr,
     axis,
+    derived_axis,
 )
 from aklr.plugins.sglang.speculative.dspark.baseline import (
     RelayGatherBaseline,
     ReplayInputsBaseline,
     ShardArgmaxBaseline,
     SimulatedStepBaseline,
+    StepInputsBaseline,
     StepResultsBaseline,
     VerifyTailBaseline,
 )
@@ -49,6 +53,7 @@ from aklr.plugins.sglang.speculative.dspark.reference import (
     ReplayInputsReference,
     ShardArgmaxReference,
     SimulatedStepReference,
+    StepInputsReference,
     StepResultsReference,
     VerifyTailReference,
 )
@@ -59,6 +64,7 @@ __all__ = [
     "DSPARK_REPLAY_INPUTS",
     "DSPARK_SHARD_ARGMAX",
     "DSPARK_SIMULATED_STEP",
+    "DSPARK_STEP_INPUTS",
     "DSPARK_STEP_RESULTS",
     "DSPARK_VERIFY_TAIL",
 ]
@@ -429,6 +435,119 @@ DSPARK_RELAY_GATHER = OpContract(
     baseline=RelayGatherBaseline(),
 )
 
+_WIDTH = "width"
+_DRAFT = "n_draft_tokens"
+
+DSPARK_STEP_INPUTS = OpContract(
+    contract_id="dspark_step_inputs@1.0",
+    description=(
+        "All that SGLang launches between a target verify's replay and the draft's replay of the next DSpark step of "
+        "one request, and between that draft and its target verify, on DeepSeek-V4's HIP radix backend. The "
+        "finished step's results are copied as dspark_step_results copies them, then results_done = ticket: "
+        "whoever sees the ticket sees the copies (the outputs of both may be pinned host memory, by its device "
+        "address). With s = future_indices[0]: seq_lens = new_seq_lens[s], bonus_tokens = output_tokens[s]; the "
+        "window's positions[j] = seq_lens + j and cache_loc[j] = req_to_token[req_pool_indices[0], seq_lens + j] for "
+        "j < width; draft_ids[0] = bonus_tokens, in place. The replays' inputs: draft_input_ids = draft_ids, "
+        "draft_positions, draft_cache_loc and draft_metadata_cache_loc (int32) the window's first n_draft_tokens, "
+        "graph_req_pool_indices and graph_seq_lens (the two graphs share them) the request's slot and length, "
+        "verify_positions, verify_cache_loc and verify_metadata_cache_loc (int32) the whole window. "
+        "correct_len[0] = simulated_correct_len and seed[0] = simulated_bonus_seed are dspark_simulated_step's."
+    ),
+    op_type="dspark",
+    axes={
+        "n_result_reqs": axis("Requests of the finished step.", 1, 65536, is_var=True, any_size=True),
+        "n_result_tokens": axis("Tokens of the finished step.", 1, 1 << 24, is_var=True, any_size=True),
+        "n_draft_tokens": axis("Tokens of the draft's block: the anchor and the masks after it.", 1, 63),
+        "width": derived_axis("Tokens the request verifies: its anchor and drafts.", "n_draft_tokens + 1"),
+        "n_slots": axis("Request slots of the future relay.", 1, 1 << 24, is_var=True, any_size=True),
+        "n_pool_rows": axis("Rows of req_to_token.", 1, 1 << 24, is_var=True, any_size=True),
+        "row_len": axis("Positions of a row of req_to_token.", 64, 1 << 31, is_var=True, any_size=True),
+    },
+    inputs={
+        "next_token_ids": _ints(
+            "The tokens each request of the finished step commits, then zeros.",
+            ("n_result_tokens",),
+            _I64,
+            _IDS,
+        ),
+        "accept_lens": _ints(
+            "Its requests' committed tokens.", ("n_result_reqs",), _I32, IntRangeDistribution(lo=0, hi=64)
+        ),
+        "block_accept_lens": _ints(
+            "Its requests' committed tokens, for the post-forward graph.",
+            ("n_result_reqs",),
+            _I32,
+            IntRangeDistribution(lo=0, hi=64),
+        ),
+        "future_indices": _ints(
+            "The request's slot in the relay.", (1,), _I64, IntRangeDistribution(lo=0, hi="n_slots - 1")
+        ),
+        "new_seq_lens": _ints(
+            "The relay's lengths, by slot.",
+            ("n_slots",),
+            _I64,
+            IntRangeDistribution(lo=0, hi="row_len - width"),
+        ),
+        "output_tokens": _ints("The relay's bonus tokens, by slot.", ("n_slots",), _I64, _IDS),
+        "req_pool_indices": _ints(
+            "The request's row of req_to_token.", (1,), _I64, IntRangeDistribution(lo=0, hi="n_pool_rows - 1")
+        ),
+        "req_to_token": _ints(
+            "Each position's KV cache slot, by request.", ("n_pool_rows", "row_len"), _I32, _IDS
+        ),
+        "draft_ids": TensorSpec(
+            description="The draft's block of token ids: the anchor, written here, then the masks.",
+            shape=(_DRAFT,),
+            dtype=_I64,
+            distribution=_IDS,
+            mutable=True,
+            error_bounds=_EXACT,
+        ),
+        "ticket": ScalarSpec(
+            description="What results_done says once the results are copied.",
+            dtype=DType.INT64,
+            interval=(0, 2**62),
+            default=1,
+        ),
+        "simulated_correct_len": ScalarSpec(
+            description="The step's drawn accept length less one.",
+            dtype=DType.INT64,
+            interval=(0, 63),
+            default=3,
+        ),
+        "simulated_bonus_seed": ScalarSpec(
+            description="The step's drawn seed of the simulated bonus tokens.",
+            dtype=DType.INT32,
+            interval=(0, _INT32_MAX),
+            default=1,
+        ),
+    },
+    outputs={
+        "next_token_ids_out": _copied("next_token_ids' copy.", ("n_result_tokens",), _I64),
+        "accept_lens_out": _copied("accept_lens' copy.", ("n_result_reqs",), _I32),
+        "block_accept_lens_out": _copied("block_accept_lens' copy.", ("n_result_reqs",), _I32),
+        "results_done": _copied("The ticket, written after the copies.", (1,), _I64),
+        "seq_lens": _copied("The request's length.", (1,), _I64),
+        "bonus_tokens": _copied("The request's bonus token.", (1,), _I64),
+        "positions": _copied("The window's positions.", (_WIDTH,), _I64),
+        "cache_loc": _copied("The window's cache slots.", (_WIDTH,), _I64),
+        "draft_input_ids": _copied("The draft graph's input ids.", (_DRAFT,), _I64),
+        "draft_positions": _copied("The draft graph's positions.", (_DRAFT,), _I64),
+        "draft_cache_loc": _copied("The draft graph's cache slots.", (_DRAFT,), _I64),
+        "draft_metadata_cache_loc": _copied("Its attention metadata's cache slots.", (_DRAFT,), _I32),
+        "graph_req_pool_indices": _copied("The graphs' request slot.", (1,), _I64),
+        "graph_seq_lens": _copied("The graphs' length.", (1,), _I64),
+        "verify_positions": _copied("The verify graph's positions.", (_WIDTH,), _I64),
+        "verify_cache_loc": _copied("The verify graph's cache slots.", (_WIDTH,), _I64),
+        "verify_metadata_cache_loc": _copied("Its attention metadata's cache slots.", (_WIDTH,), _I32),
+        "correct_len": _copied("The step's simulated correct length.", (1,), _I64),
+        "seed": _copied("The step's simulated bonus seed.", (1,), _I32),
+    },
+    layout_variants=_ROW_MAJOR,
+    reference=StepInputsReference(),
+    baseline=StepInputsBaseline(),
+)
+
 CONTRACTS = (
     DSPARK_SHARD_ARGMAX,
     DSPARK_VERIFY_TAIL,
@@ -436,4 +555,5 @@ CONTRACTS = (
     DSPARK_REPLAY_INPUTS,
     DSPARK_SIMULATED_STEP,
     DSPARK_RELAY_GATHER,
+    DSPARK_STEP_INPUTS,
 )

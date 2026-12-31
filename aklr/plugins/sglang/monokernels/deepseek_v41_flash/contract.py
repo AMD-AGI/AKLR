@@ -18,6 +18,16 @@
 - ``deepseek_v41_flash_post_combine``, ``deepseek_v41_flash_post_gate``: a layer's owed mHC
   post fused into the launch that reads its streams next (the head's combine, the DSpark draft's last norm, the next
   layer's Engram gate).
+- ``deepseek_v41_flash_verify_head``, ``deepseek_v41_flash_engram_kv``, ``deepseek_v41_flash_verify_start``: a DSpark
+  verify step's broadcast embeddings and Engram table gathers, the Engram layers' wkv projections over the TP group,
+  and a one-request verify graph's metadata, embeddings and Engram projections together in one launch.
+- ``deepseek_v41_flash_target_tail``: a one-request DSpark verify graph's owed post, combine, final norm, LM head
+  argmax over the TP group and verify tail in one launch.
+- ``deepseek_v41_flash_target_end``: the same and the rows' committed KV into the draft stages' SWA caches
+  (``deepseek_v41_draft_commit``), in that one launch.
+- ``deepseek_v41_flash_markov_block``, ``deepseek_v41_flash_draft_tail``: a sampled DSpark draft's Markov block over
+  the TP group, and a captured draft graph's owed post, combine, final norm, base logits, Markov block and verify ids
+  in one launch.
 
 The layer contracts have ``ranks="tp_size"``: every rank of the group calls them once a layer, on its own inputs,
 and their sums run over the group in rank order. A token-parallel call (12 rows or more, a multiple of the TP size)
@@ -67,21 +77,40 @@ from aklr.core.contract.spec import (
     axis,
     derived_axis,
 )
+from aklr.plugins.sglang.models.deepseek_v41.contract import (
+    DEEPSEEK_V41_DRAFT_COMMIT,
+    DEEPSEEK_V41_VERIFY_METADATA,
+)
 from aklr.plugins.sglang.monokernels.deepseek_v41_flash.baseline import (
     AttnFfnBaseline,
     AttnFrontBaseline,
     CompressAttnFrontBaseline,
     CompressIndexLayerBaseline,
+    DraftTailBaseline,
+    EngramKvBaseline,
     IndexAttnFfnBaseline,
     IndexLayerBaseline,
     IndexLogitsBaseline,
     IndexQueryAttnFrontBaseline,
     IndexWalkPlanBaseline,
     LayerBaseline,
+    MarkovBlockBaseline,
     PostCombineBaseline,
     PostGateBaseline,
+    TargetEndBaseline,
+    TargetTailBaseline,
+    VerifyHeadBaseline,
+    VerifyStartBaseline,
 )
 from aklr.plugins.sglang.monokernels.deepseek_v41_flash.reference import (
+    ENGRAM_BLOCK,
+    ENGRAM_COLS,
+    ENGRAM_DIM,
+    ENGRAM_HEADS,
+    ENGRAM_K,
+    ENGRAM_LAYERS,
+    ENGRAM_N,
+    ENGRAM_NGRAM,
     HC,
     HIDDEN,
     INDEX_DIM,
@@ -96,14 +125,25 @@ from aklr.plugins.sglang.monokernels.deepseek_v41_flash.reference import (
     AttnFrontReference,
     CompressAttnFrontReference,
     CompressIndexLayerReference,
+    DraftTailReference,
+    EngramKvReference,
     IndexAttnFfnReference,
     IndexLayerReference,
     IndexLogitsReference,
     IndexQueryAttnFrontReference,
     IndexWalkPlanReference,
     LayerReference,
+    MarkovBlockReference,
     PostCombineReference,
     PostGateReference,
+    TargetEndReference,
+    TargetTailReference,
+    VerifyHeadReference,
+    VerifyStartReference,
+)
+from aklr.plugins.sglang.speculative.dspark.contract import (
+    DSPARK_SHARD_ARGMAX,
+    DSPARK_VERIFY_TAIL,
 )
 
 __all__ = [
@@ -112,14 +152,21 @@ __all__ = [
     "DEEPSEEK_V41_FLASH_ATTN_FRONT",
     "DEEPSEEK_V41_FLASH_COMPRESS_ATTN_FRONT",
     "DEEPSEEK_V41_FLASH_COMPRESS_INDEX_LAYER",
+    "DEEPSEEK_V41_FLASH_DRAFT_TAIL",
+    "DEEPSEEK_V41_FLASH_ENGRAM_KV",
     "DEEPSEEK_V41_FLASH_INDEX_ATTN_FFN",
     "DEEPSEEK_V41_FLASH_INDEX_LAYER",
     "DEEPSEEK_V41_FLASH_INDEX_LOGITS",
     "DEEPSEEK_V41_FLASH_INDEX_QUERY_ATTN_FRONT",
     "DEEPSEEK_V41_FLASH_INDEX_WALK_PLAN",
     "DEEPSEEK_V41_FLASH_LAYER",
+    "DEEPSEEK_V41_FLASH_MARKOV_BLOCK",
     "DEEPSEEK_V41_FLASH_POST_COMBINE",
     "DEEPSEEK_V41_FLASH_POST_GATE",
+    "DEEPSEEK_V41_FLASH_TARGET_END",
+    "DEEPSEEK_V41_FLASH_TARGET_TAIL",
+    "DEEPSEEK_V41_FLASH_VERIFY_HEAD",
+    "DEEPSEEK_V41_FLASH_VERIFY_START",
 ]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
@@ -1605,10 +1652,6 @@ CONTRACTS = (
 )
 
 # ---------------------------------------------------------------- the DSpark draft's Markov block
-from aklr.plugins.sglang.monokernels.deepseek_v41_flash.baseline import MarkovBlockBaseline
-from aklr.plugins.sglang.monokernels.deepseek_v41_flash.reference import MarkovBlockReference
-
-__all__ += ["DEEPSEEK_V41_FLASH_MARKOV_BLOCK"]
 
 # DSpark's draft noise key (draft_noise_key of the server's seed 0)
 _NOISE_KEY = 0x2D2A9C317E44B1F3
@@ -1714,24 +1757,6 @@ DEEPSEEK_V41_FLASH_MARKOV_BLOCK = OpContract(
 CONTRACTS = (*CONTRACTS, DEEPSEEK_V41_FLASH_MARKOV_BLOCK)
 
 # ---------------------------------------------------------------- a DSpark verify step's head; the Engram layers' wkv
-from aklr.plugins.sglang.monokernels.deepseek_v41_flash.baseline import (  # noqa: E402
-    EngramKvBaseline,
-    VerifyHeadBaseline,
-)
-from aklr.plugins.sglang.monokernels.deepseek_v41_flash.reference import (  # noqa: E402
-    ENGRAM_BLOCK,
-    ENGRAM_COLS,
-    ENGRAM_DIM,
-    ENGRAM_HEADS,
-    ENGRAM_K,
-    ENGRAM_LAYERS,
-    ENGRAM_N,
-    ENGRAM_NGRAM,
-    EngramKvReference,
-    VerifyHeadReference,
-)
-
-__all__ += ["DEEPSEEK_V41_FLASH_ENGRAM_KV", "DEEPSEEK_V41_FLASH_VERIFY_HEAD"]
 
 # the checkpoint's engram_compressed_vocab_size: EngramHasher's token map's ids are below it, and a multiplier at
 # most (2**63 - 1) // it, so a compressed id times a multiplier fits int64 (compute_hash_multipliers bounds them so)
@@ -1963,3 +1988,248 @@ DEEPSEEK_V41_FLASH_ENGRAM_KV = OpContract(
 )
 
 CONTRACTS = (*CONTRACTS, DEEPSEEK_V41_FLASH_VERIFY_HEAD, DEEPSEEK_V41_FLASH_ENGRAM_KV)
+
+# ---------------------------------------------------------------- a DSpark verify step's end
+
+DEEPSEEK_V41_FLASH_TARGET_TAIL = OpContract(
+    contract_id="deepseek_v41_flash_target_tail@1.0",
+    description=(
+        "The end of a DSpark target verify on this rank of the TP group, from its last layer to the step's accept, in "
+        "one launch: deepseek_v41_flash_post_combine's streams and combine; hidden, the combine's RMS norm (combined / "
+        "sqrt(mean(combined^2) + norm_eps) in f32 times norm_weight, rounded once to bf16); target_predict, "
+        "dspark_shard_argmax's index of the ranks' logits, each hidden * lm_head_weight^T in bf16 (the inner product "
+        "in f32, rounded once); then dspark_verify_tail on it. The logits are an argmax's operand alone: the op "
+        "writes none. The index is the one of the logits as torch.matmul sums them on the device. The group's calls "
+        "are one sequence, as dspark_shard_argmax's."
+    ),
+    op_type="deepseek_v41_flash",
+    axes={
+        "n_tokens": _ROW_AXES["n_tokens"],
+        "n_cols": DSPARK_SHARD_ARGMAX.axes["n_cols"],
+        **DSPARK_VERIFY_TAIL.axes,
+    },
+    attrs={"tp_size": _TP_SIZE, **DSPARK_VERIFY_TAIL.attrs},
+    constraints=("n_tokens == n_reqs * width", *DSPARK_VERIFY_TAIL.constraints),
+    inputs={
+        # the residual, the captures and the head's inputs are every rank's alike
+        **{k: v.model_copy(update={"shared": True}) for k, v in {**_OWED, "pre": _HEAD_PRE}.items()},
+        "norm_weight": _weight("The final norm's weight.", (HIDDEN,), _BF16, shared=True),
+        "lm_head_weight": _weight(
+            "This rank's rows of the LM head: its columns' of the vocabulary, rank * n_cols on.",
+            ("n_cols", HIDDEN),
+            _BF16,
+            LecunNormalDistribution(fan_in=HIDDEN),
+        ),
+        **{
+            k: v.model_copy(update={"shared": True})
+            for k, v in DSPARK_VERIFY_TAIL.inputs.items()
+            if k != "target_predict"
+        },
+        "pad": DSPARK_SHARD_ARGMAX.inputs["pad"],
+        "norm_eps": ScalarSpec(
+            description="The final norm's epsilon.", dtype=DType.FLOAT32, interval=(0.0, 1.0), default=1e-20
+        ),
+    },
+    outputs={
+        "residual_out": _SETTLED_OUT,
+        "hidden": TensorSpec(
+            description="The final norm of the settled streams' combine: the LM head's input.",
+            shape=("n_tokens", HIDDEN),
+            dtype=_BF16,
+            error_bounds=tolerance(DType.BFLOAT16),
+        ),
+        "target_predict": TensorSpec(
+            description="The target's argmax at each verified token, the same on every rank.",
+            shape=("n_reqs", "width"),
+            dtype=_I64,
+            error_bounds=_EXACT,
+        ),
+        **DSPARK_VERIFY_TAIL.outputs,
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    ranks="tp_size",
+    reference=TargetTailReference(),
+    baseline=TargetTailBaseline(),
+)
+
+CONTRACTS = (*CONTRACTS, DEEPSEEK_V41_FLASH_TARGET_TAIL)
+
+# ---------------------------------------------------------------- the same with the draft's KV
+_TAIL, _COMMIT = DEEPSEEK_V41_FLASH_TARGET_TAIL, DEEPSEEK_V41_DRAFT_COMMIT
+DEEPSEEK_V41_FLASH_TARGET_END = OpContract(
+    contract_id="deepseek_v41_flash_target_end@1.0",
+    description=(
+        "deepseek_v41_flash_target_tail and the draft's KV of the rows its accept commits in one launch on this rank "
+        "of the TP group: deepseek_v41_draft_commit with captured as its hidden, kv_eps as its eps and the tail's "
+        "gated_commit_lens as its commit_lens. The group's calls are one sequence, as deepseek_v41_flash_target_tail's."
+    ),
+    op_type="deepseek_v41_flash",
+    axes={**{k: v for k, v in _COMMIT.axes.items() if k != "n_requests"}, **_TAIL.axes},
+    attrs={**_COMMIT.attrs, **_TAIL.attrs},
+    constraints=(*_TAIL.constraints, "rows_per_request == width"),
+    inputs={
+        **_TAIL.inputs,
+        "captured": _COMMIT.inputs["hidden"],
+        **{k: v for k, v in _COMMIT.inputs.items() if k not in ("hidden", "commit_lens", "eps")},
+        "kv_eps": _COMMIT.inputs["eps"],
+    },
+    outputs={**_TAIL.outputs, **_COMMIT.outputs},
+    layout_variants=_COMMIT.layout_variants,
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    ranks="tp_size",
+    reference=TargetEndReference(),
+    baseline=TargetEndBaseline(),
+)
+
+CONTRACTS = (*CONTRACTS, DEEPSEEK_V41_FLASH_TARGET_END)
+
+# ---------------------------------------------------------------- a DSpark draft step's end
+
+_MARKOV = DEEPSEEK_V41_FLASH_MARKOV_BLOCK
+DEEPSEEK_V41_FLASH_DRAFT_TAIL = OpContract(
+    contract_id="deepseek_v41_flash_draft_tail@1.0",
+    description=(
+        "The end of a sampled DSpark draft step on this rank of the TP group, from its last stage to the ids to "
+        "verify, in one launch: deepseek_v41_flash_post_combine's streams and combine; hidden, the combine's RMS norm "
+        "(combined / sqrt(mean(combined^2) + norm_eps) in f32 times norm_weight, rounded once to bf16); then "
+        "deepseek_v41_flash_markov_block on this rank's base logits, hidden * lm_head_weight^T in bf16 (the inner "
+        "product in f32, rounded once), as torch.matmul sums them on the device; block_ids, each sequence's anchor "
+        "and its tokens. The base logits are an operand alone: the op writes none. The step logits are written where "
+        "a sequence's temperature is not 0; a greedy sequence's are nobody's to read, and may be left as they were. "
+        "The group's calls are one sequence, as deepseek_v41_flash_markov_block's."
+    ),
+    op_type="deepseek_v41_flash",
+    axes={
+        "n_tokens": _ROW_AXES["n_tokens"],
+        **_MARKOV.axes,
+        "width": derived_axis("A sequence's ids to verify: its anchor and its tokens.", "gamma + 1"),
+    },
+    attrs=_MARKOV.attrs,
+    constraints=("n_tokens == n_seqs * gamma", *_MARKOV.constraints),
+    inputs={
+        # the residual, the captures and the head's inputs are every rank's alike
+        **{k: v.model_copy(update={"shared": True}) for k, v in {**_OWED, "pre": _HEAD_PRE}.items()},
+        "norm_weight": _weight("The draft's final norm's weight.", (HIDDEN,), _BF16, shared=True),
+        "lm_head_weight": _weight(
+            "This rank's rows of the LM head: its columns' of the vocabulary, rank * shard on.",
+            ("shard", HIDDEN),
+            _BF16,
+            LecunNormalDistribution(fan_in=HIDDEN),
+        ),
+        **{k: v for k, v in _MARKOV.inputs.items() if k not in ("base_logits", "temperatures")},
+        "temperatures": _tensor(
+            "Each sequence's sampling temperature, >= 0; 0 takes the largest step logit.",
+            ("n_seqs",),
+            _FP32,
+            # greedy sequences, a lone one too: the path that bounds the logits in place of computing them
+            NonnegativeWithZerosDistribution(zeros="(n_seqs + 1) // 2"),
+            shared=True,
+        ),
+        "norm_eps": ScalarSpec(
+            description="The final norm's epsilon.", dtype=DType.FLOAT32, interval=(0.0, 1.0), default=1e-20
+        ),
+    },
+    outputs={
+        "residual_out": _SETTLED_OUT,
+        "combined": _COMBINED_OUT,
+        "hidden": TensorSpec(
+            description="The final norm of the settled streams' combine: the LM head's input.",
+            shape=("n_tokens", HIDDEN),
+            dtype=_BF16,
+            error_bounds=tolerance(DType.BFLOAT16),
+        ),
+        **_MARKOV.outputs,
+        "block_ids": TensorSpec(
+            description="Each sequence's anchor, then its tokens: the ids the target verifies.",
+            shape=("n_seqs", "width"),
+            dtype=_I64,
+            error_bounds=_EXACT,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    ranks="tp_size",
+    reference=DraftTailReference(),
+    baseline=DraftTailBaseline(),
+)
+
+CONTRACTS = (*CONTRACTS, DEEPSEEK_V41_FLASH_DRAFT_TAIL)
+
+# ---------------------------------------------------------------- a DSpark verify step's start
+
+_START_SCALARS = ("row_start0", "row_start1", "pad_id", "image_token_id", "mm_pad_shift")
+_META, _HEAD, _KV = DEEPSEEK_V41_VERIFY_METADATA, DEEPSEEK_V41_FLASH_VERIFY_HEAD, DEEPSEEK_V41_FLASH_ENGRAM_KV
+
+
+def _of_every_rank(specs):
+    return {k: v.model_copy(update={"shared": True}) for k, v in specs.items()}
+
+
+DEEPSEEK_V41_FLASH_VERIFY_START = OpContract(
+    contract_id="deepseek_v41_flash_verify_start@1.0",
+    description=(
+        "The start of a DSpark target verify on this rank of the TP group, up to its first layer, in one launch: "
+        "deepseek_v41_verify_metadata's tensors, row_values with row_stride columns, those past the step's rows "
+        "zeros; deepseek_v41_flash_verify_head's streams, req_pool_indices its req_slots; and out, "
+        "deepseek_v41_flash_engram_kv's projection of the Engram layers' rows, which the op does not write. Of those "
+        f"rows hash column j is rank j // ({ENGRAM_COLS} // tp_size)'s to look up, as SGLang shards the tables: its "
+        "id's row where that rank's rows of the table hold it, else zeros. The group's calls are one sequence, as "
+        "deepseek_v41_flash_engram_kv's."
+    ),
+    op_type="deepseek_v41_flash",
+    axes={
+        **_META.axes,
+        **_HEAD.axes,
+        **_KV.axes,
+        "n_tokens": _META.axes["n_tokens"],
+        "n_requests": _META.axes["n_requests"],
+        "row_stride": axis(
+            "Columns of row_values: the step's rows, padded to a multiple of 4, so each of its rows starts on 16 B.",
+            4,
+            2**13,
+            multiple_of=4,
+            is_var=True,
+            any_size=True,
+        ),
+    },
+    attrs={"image_tokens": _HEAD.attrs["image_tokens"], **_META.attrs, **_KV.attrs},
+    constraints=(
+        *_META.constraints,
+        *_KV.constraints,
+        "row_stride == ceil_div(n_tokens, 4) * 4",
+        f"{ENGRAM_COLS} % tp_size == 0",
+    ),
+    inputs={
+        **_of_every_rank(_META.inputs),
+        "req_pool_indices": _tensor(
+            "Each request's slot: its row of req_to_token and of the history.",
+            ("n_requests",),
+            _I64,
+            IntRangeDistribution(lo=0, hi="min(n_req_slots, n_slots) - 1"),
+            shared=True,
+        ),
+        **{
+            # the tables are this rank's rows, the rest every rank's
+            k: v
+            if k.startswith(("table0", "table1")) or k in _START_SCALARS
+            else v.model_copy(update={"shared": True})
+            for k, v in _HEAD.inputs.items()
+            if k != "req_slots"
+        },
+        **{k: v for k, v in _KV.inputs.items() if k != "x"},
+    },
+    outputs={
+        **_META.outputs,
+        "row_values": _META.outputs["row_values"].model_copy(update={"shape": (14, "row_stride")}),
+        "streams": _HEAD.outputs["streams"],
+        **_KV.outputs,
+    },
+    layout_variants=_KV.layout_variants,
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    ranks="tp_size",
+    reference=VerifyStartReference(),
+    baseline=VerifyStartBaseline(),
+)
+
+CONTRACTS = (*CONTRACTS, DEEPSEEK_V41_FLASH_VERIFY_START)

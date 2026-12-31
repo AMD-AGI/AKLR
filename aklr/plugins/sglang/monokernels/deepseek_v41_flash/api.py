@@ -11,14 +11,21 @@ from aklr.plugins.sglang.monokernels.deepseek_v41_flash.contract import (
     DEEPSEEK_V41_FLASH_ATTN_FRONT,
     DEEPSEEK_V41_FLASH_COMPRESS_ATTN_FRONT,
     DEEPSEEK_V41_FLASH_COMPRESS_INDEX_LAYER,
+    DEEPSEEK_V41_FLASH_DRAFT_TAIL,
+    DEEPSEEK_V41_FLASH_ENGRAM_KV,
     DEEPSEEK_V41_FLASH_INDEX_ATTN_FFN,
     DEEPSEEK_V41_FLASH_INDEX_LAYER,
     DEEPSEEK_V41_FLASH_INDEX_LOGITS,
     DEEPSEEK_V41_FLASH_INDEX_QUERY_ATTN_FRONT,
     DEEPSEEK_V41_FLASH_INDEX_WALK_PLAN,
     DEEPSEEK_V41_FLASH_LAYER,
+    DEEPSEEK_V41_FLASH_MARKOV_BLOCK,
     DEEPSEEK_V41_FLASH_POST_COMBINE,
     DEEPSEEK_V41_FLASH_POST_GATE,
+    DEEPSEEK_V41_FLASH_TARGET_END,
+    DEEPSEEK_V41_FLASH_TARGET_TAIL,
+    DEEPSEEK_V41_FLASH_VERIFY_HEAD,
+    DEEPSEEK_V41_FLASH_VERIFY_START,
 )
 
 __all__ = [
@@ -26,14 +33,21 @@ __all__ = [
     "deepseek_v41_flash_attn_front",
     "deepseek_v41_flash_compress_attn_front",
     "deepseek_v41_flash_compress_index_layer",
+    "deepseek_v41_flash_draft_tail",
+    "deepseek_v41_flash_engram_kv",
     "deepseek_v41_flash_index_attn_ffn",
     "deepseek_v41_flash_index_layer",
     "deepseek_v41_flash_index_logits",
     "deepseek_v41_flash_index_query_attn_front",
     "deepseek_v41_flash_index_walk_plan",
     "deepseek_v41_flash_layer",
+    "deepseek_v41_flash_markov_block",
     "deepseek_v41_flash_post_combine",
     "deepseek_v41_flash_post_gate",
+    "deepseek_v41_flash_target_end",
+    "deepseek_v41_flash_target_tail",
+    "deepseek_v41_flash_verify_head",
+    "deepseek_v41_flash_verify_start",
 ]
 
 
@@ -549,9 +563,6 @@ def deepseek_v41_flash_post_gate(
 
 
 # ---------------------------------------------------------------- the DSpark draft's Markov block
-from aklr.plugins.sglang.monokernels.deepseek_v41_flash.contract import DEEPSEEK_V41_FLASH_MARKOV_BLOCK
-
-__all__ += ["deepseek_v41_flash_markov_block"]
 
 
 @api(DEEPSEEK_V41_FLASH_MARKOV_BLOCK)
@@ -570,12 +581,6 @@ def deepseek_v41_flash_markov_block(
 
 
 # ---------------------------------------------------------------- a DSpark verify step's head; the Engram layers' wkv
-from aklr.plugins.sglang.monokernels.deepseek_v41_flash.contract import (  # noqa: E402
-    DEEPSEEK_V41_FLASH_ENGRAM_KV,
-    DEEPSEEK_V41_FLASH_VERIFY_HEAD,
-)
-
-__all__ += ["deepseek_v41_flash_engram_kv", "deepseek_v41_flash_verify_head"]
 
 
 @api(DEEPSEEK_V41_FLASH_VERIFY_HEAD)
@@ -612,5 +617,175 @@ def deepseek_v41_flash_engram_kv(
     w_scale,
     tp_size=4,
     layout="row_major",
+    out=None,
+): ...
+
+
+# ---------------------------------------------------------------- a DSpark verify step's end
+
+
+@api(DEEPSEEK_V41_FLASH_TARGET_TAIL)
+def deepseek_v41_flash_target_tail(
+    x,
+    residual,
+    post,
+    comb,
+    pre,
+    norm_weight,
+    lm_head_weight,
+    candidates,
+    seq_lens,
+    verify_lens,
+    gate,
+    req_pool_indices,
+    history,
+    relay_seq_lens,
+    relay_tokens,
+    simulated_correct_len=None,
+    tp_size=4,
+    pad=0,
+    norm_eps=1e-20,
+    residual_out=None,
+    hidden=None,
+    target_predict=None,
+    correct_len=None,
+    bonus=None,
+    cap_trim_lens=None,
+    commit_lens=None,
+    new_seq_lens=None,
+    out_tokens=None,
+    gated_commit_lens=None,
+    block_accept_lens=None,
+): ...
+
+
+# ---------------------------------------------------------------- the same with the draft's KV
+@api(DEEPSEEK_V41_FLASH_TARGET_END)
+def deepseek_v41_flash_target_end(
+    x,
+    residual,
+    post,
+    comb,
+    pre,
+    norm_weight,
+    lm_head_weight,
+    candidates,
+    seq_lens,
+    verify_lens,
+    gate,
+    req_pool_indices,
+    history,
+    relay_seq_lens,
+    relay_tokens,
+    captured,
+    main_proj,
+    main_proj_scale,
+    main_norm_weight,
+    wkv,
+    wkv_scale,
+    kv_norm_weight_0,
+    kv_norm_weight_1,
+    kv_norm_weight_2,
+    freqs,
+    positions,
+    cache_loc,
+    full_to_swa,
+    swa_cache_0,
+    swa_cache_1,
+    swa_cache_2,
+    simulated_correct_len=None,
+    rows_per_request=6,
+    tp_size=4,
+    layout="row_major",
+    pad=0,
+    norm_eps=1e-20,
+    main_eps=1e-20,
+    kv_eps=1e-6,
+    residual_out=None,
+    hidden=None,
+    target_predict=None,
+    correct_len=None,
+    bonus=None,
+    cap_trim_lens=None,
+    commit_lens=None,
+    new_seq_lens=None,
+    out_tokens=None,
+    gated_commit_lens=None,
+    block_accept_lens=None,
+    swa_slots=None,
+): ...
+
+
+# ---------------------------------------------------------------- a DSpark draft step's end
+
+
+@api(DEEPSEEK_V41_FLASH_DRAFT_TAIL)
+def deepseek_v41_flash_draft_tail(
+    x,
+    residual,
+    post,
+    comb,
+    pre,
+    norm_weight,
+    lm_head_weight,
+    markov_w1,
+    markov_w2,
+    draft_block_ids,
+    temperatures,
+    noise_offset,
+    tp_size=4,
+    noise_key=0x2D2A9C317E44B1F3,
+    norm_eps=1e-20,
+    residual_out=None,
+    combined=None,
+    hidden=None,
+    tokens=None,
+    step_logits=None,
+    block_ids=None,
+): ...
+
+
+# ---------------------------------------------------------------- a DSpark verify step's start
+
+
+@api(DEEPSEEK_V41_FLASH_VERIFY_START)
+def deepseek_v41_flash_verify_start(
+    seq_lens,
+    req_pool_indices,
+    out_cache_loc,
+    req_to_token,
+    full_to_swa,
+    input_ids,
+    positions,
+    history,
+    token_map,
+    multipliers,
+    primes,
+    offsets,
+    embedding,
+    table0,
+    table0_scale,
+    table1,
+    table1_scale,
+    w,
+    w_scale,
+    rows_per_request=6,
+    image_tokens=False,
+    tp_size=4,
+    layout="row_major",
+    row_start0=0,
+    row_start1=0,
+    pad_id=0,
+    image_token_id=0,
+    mm_pad_shift=1000000,
+    row_values=None,
+    row_slots=None,
+    sparse_indices=None,
+    swa_page_indices=None,
+    page_table=None,
+    page_table_c1=None,
+    page_table_c2=None,
+    c128_page_indices=None,
+    streams=None,
     out=None,
 ): ...

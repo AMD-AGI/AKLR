@@ -1,0 +1,353 @@
+{
+  "schema_version": 5,
+  "name": "dspark_step_inputs_n_draft_tokens5",
+  "contract_id": "dspark_step_inputs@1.0",
+  "description": "All that SGLang launches between a target verify's replay and the draft's replay of the next DSpark step of one request, and between that draft and its target verify, on DeepSeek-V4's HIP radix backend. The finished step's results are copied as dspark_step_results copies them, then results_done = ticket: whoever sees the ticket sees the copies (the outputs of both may be pinned host memory, by its device address). With s = future_indices[0]: seq_lens = new_seq_lens[s], bonus_tokens = output_tokens[s]; the window's positions[j] = seq_lens + j and cache_loc[j] = req_to_token[req_pool_indices[0], seq_lens + j] for j < width; draft_ids[0] = bonus_tokens, in place. The replays' inputs: draft_input_ids = draft_ids, draft_positions, draft_cache_loc and draft_metadata_cache_loc (int32) the window's first n_draft_tokens, graph_req_pool_indices and graph_seq_lens (the two graphs share them) the request's slot and length, verify_positions, verify_cache_loc and verify_metadata_cache_loc (int32) the whole window. correct_len[0] = simulated_correct_len and seed[0] = simulated_bonus_seed are dspark_simulated_step's.",
+  "op_type": "dspark",
+  "axes": {
+    "n_result_reqs": {
+      "type": "var",
+      "description": "Requests of the finished step."
+    },
+    "n_result_tokens": {
+      "type": "var",
+      "description": "Tokens of the finished step."
+    },
+    "n_draft_tokens": {
+      "type": "const",
+      "value": 5,
+      "description": "Tokens of the draft's block: the anchor and the masks after it."
+    },
+    "width": {
+      "type": "const",
+      "value": 6,
+      "description": "Tokens the request verifies: its anchor and drafts."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Request slots of the future relay."
+    },
+    "n_pool_rows": {
+      "type": "var",
+      "description": "Rows of req_to_token."
+    },
+    "row_len": {
+      "type": "var",
+      "description": "Positions of a row of req_to_token."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "next_token_ids": {
+      "shape": [
+        "n_result_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 2147483647,
+        "distinct": false
+      },
+      "description": "The tokens each request of the finished step commits, then zeros."
+    },
+    "accept_lens": {
+      "shape": [
+        "n_result_reqs"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 64,
+        "distinct": false
+      },
+      "description": "Its requests' committed tokens."
+    },
+    "block_accept_lens": {
+      "shape": [
+        "n_result_reqs"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 64,
+        "distinct": false
+      },
+      "description": "Its requests' committed tokens, for the post-forward graph."
+    },
+    "future_indices": {
+      "shape": [1],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": false
+      },
+      "description": "The request's slot in the relay."
+    },
+    "new_seq_lens": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "row_len - width",
+        "distinct": false
+      },
+      "description": "The relay's lengths, by slot."
+    },
+    "output_tokens": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 2147483647,
+        "distinct": false
+      },
+      "description": "The relay's bonus tokens, by slot."
+    },
+    "req_pool_indices": {
+      "shape": [1],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_pool_rows - 1",
+        "distinct": false
+      },
+      "description": "The request's row of req_to_token."
+    },
+    "req_to_token": {
+      "shape": [
+        "n_pool_rows",
+        "row_len"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 2147483647,
+        "distinct": false
+      },
+      "description": "Each position's KV cache slot, by request."
+    },
+    "draft_ids": {
+      "shape": [
+        "n_draft_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 2147483647,
+        "distinct": false
+      },
+      "description": "The draft's block of token ids: the anchor, written here, then the masks."
+    },
+    "ticket": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "What results_done says once the results are copied."
+    },
+    "simulated_correct_len": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "The step's drawn accept length less one."
+    },
+    "simulated_bonus_seed": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "The step's drawn seed of the simulated bonus tokens."
+    }
+  },
+  "outputs": {
+    "next_token_ids_out": {
+      "shape": [
+        "n_result_tokens"
+      ],
+      "dtype": "int64",
+      "description": "next_token_ids' copy."
+    },
+    "accept_lens_out": {
+      "shape": [
+        "n_result_reqs"
+      ],
+      "dtype": "int32",
+      "description": "accept_lens' copy."
+    },
+    "block_accept_lens_out": {
+      "shape": [
+        "n_result_reqs"
+      ],
+      "dtype": "int32",
+      "description": "block_accept_lens' copy."
+    },
+    "results_done": {
+      "shape": [1],
+      "dtype": "int64",
+      "description": "The ticket, written after the copies."
+    },
+    "seq_lens": {
+      "shape": [1],
+      "dtype": "int64",
+      "description": "The request's length."
+    },
+    "bonus_tokens": {
+      "shape": [1],
+      "dtype": "int64",
+      "description": "The request's bonus token."
+    },
+    "positions": {
+      "shape": [
+        "width"
+      ],
+      "dtype": "int64",
+      "description": "The window's positions."
+    },
+    "cache_loc": {
+      "shape": [
+        "width"
+      ],
+      "dtype": "int64",
+      "description": "The window's cache slots."
+    },
+    "draft_input_ids": {
+      "shape": [
+        "n_draft_tokens"
+      ],
+      "dtype": "int64",
+      "description": "The draft graph's input ids."
+    },
+    "draft_positions": {
+      "shape": [
+        "n_draft_tokens"
+      ],
+      "dtype": "int64",
+      "description": "The draft graph's positions."
+    },
+    "draft_cache_loc": {
+      "shape": [
+        "n_draft_tokens"
+      ],
+      "dtype": "int64",
+      "description": "The draft graph's cache slots."
+    },
+    "draft_metadata_cache_loc": {
+      "shape": [
+        "n_draft_tokens"
+      ],
+      "dtype": "int32",
+      "description": "Its attention metadata's cache slots."
+    },
+    "graph_req_pool_indices": {
+      "shape": [1],
+      "dtype": "int64",
+      "description": "The graphs' request slot."
+    },
+    "graph_seq_lens": {
+      "shape": [1],
+      "dtype": "int64",
+      "description": "The graphs' length."
+    },
+    "verify_positions": {
+      "shape": [
+        "width"
+      ],
+      "dtype": "int64",
+      "description": "The verify graph's positions."
+    },
+    "verify_cache_loc": {
+      "shape": [
+        "width"
+      ],
+      "dtype": "int64",
+      "description": "The verify graph's cache slots."
+    },
+    "verify_metadata_cache_loc": {
+      "shape": [
+        "width"
+      ],
+      "dtype": "int32",
+      "description": "Its attention metadata's cache slots."
+    },
+    "correct_len": {
+      "shape": [1],
+      "dtype": "int64",
+      "description": "The step's simulated correct length."
+    },
+    "seed": {
+      "shape": [1],
+      "dtype": "int32",
+      "description": "The step's simulated bonus seed."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_result_reqs": 1,
+        "n_result_tokens": 6,
+        "n_slots": 1024,
+        "n_pool_rows": 64,
+        "row_len": 65536
+      },
+      "scalars": {
+        "ticket": 1,
+        "simulated_correct_len": 3,
+        "simulated_bonus_seed": 1
+      }
+    },
+    {
+      "axes": {
+        "n_result_reqs": 8,
+        "n_result_tokens": 48,
+        "n_slots": 1024,
+        "n_pool_rows": 64,
+        "row_len": 65536
+      },
+      "scalars": {
+        "ticket": 1,
+        "simulated_correct_len": 3,
+        "simulated_bonus_seed": 1
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.15"
+    },
+    "author": "Claude Opus 5.6",
+    "entry_point": "step_inputs.hip::run",
+    "sources": [
+      {
+        "path": "step_inputs.hip",
+        "content": "// SPDX-License-Identifier: MIT\n// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n//\n// dspark_step_inputs@1.0 on gfx950: all of a one-request DSpark step's eager work around its draft's replay in one\n// launch where the ops of the seams take five and SGLang more. Block 0 reads the request's length and bonus token\n// off the relay, then its window of cache slots, and writes both graphs' inputs. Block 1 copies the finished step's\n// results and, once every copy is out to the system, writes the ticket: a host that polls it may read the copies.\n#include <cstdint>\n\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#ifndef C10_HIP_KERNEL_LAUNCH_CHECK\n#define C10_HIP_KERNEL_LAUNCH_CHECK() C10_CUDA_KERNEL_LAUNCH_CHECK()\n#endif\n\nnamespace {\n\nconstexpr int THREADS = 64;\n\nstruct Params {\n    // the finished step\n    const int64_t *ids;\n    const int32_t *accept, *block_accept;\n    int64_t *ids_out, *done;\n    int32_t *accept_out, *block_accept_out;\n    int64_t n_ids, n_reqs, ticket;\n    // the request\n    const int64_t *future, *lens, *tokens, *row;\n    const int32_t *req_to_token;\n    int64_t row_len;\n    int64_t *draft_ids, *seq_len, *bonus, *positions, *cache_loc;\n    // the graphs' buffers\n    int64_t *d_ids, *d_positions, *d_cache_loc, *g_row, *g_seq_len, *v_positions, *v_cache_loc;\n    int32_t *d_meta, *v_meta;\n    int64_t *correct_len;\n    int32_t *seed;\n    int32_t width, n_draft, correct_len_value, seed_value;\n};\n\n__device__ void results(const Params &p) {\n    const int t = threadIdx.x;\n    for (int64_t i = t; i < p.n_ids; i += THREADS) p.ids_out[i] = p.ids[i];\n    for (int64_t i = t; i < p.n_reqs; i += THREADS) {\n        p.accept_out[i] = p.accept[i];\n        p.block_accept_out[i] = p.block_accept[i];\n    }\n    __atomic_thread_fence(__ATOMIC_RELEASE); // each thread's copies out to the system\n    __syncthreads();\n    if (t == 0) __atomic_store_n(p.done, p.ticket, __ATOMIC_RELEASE);\n}\n\n__device__ void inputs(const Params &p) {\n    const int j = threadIdx.x;\n    const int64_t slot = p.future[0], row = p.row[0];\n    const int64_t len = p.lens[slot], bonus = p.tokens[slot];\n    if (j == 0) {\n        p.seq_len[0] = p.g_seq_len[0] = len;\n        p.bonus[0] = p.draft_ids[0] = bonus;\n        p.g_row[0] = row;\n        p.correct_len[0] = p.correct_len_value;\n        p.seed[0] = p.seed_value;\n    }\n    if (j >= p.width) return;\n    const int64_t pos = len + j;\n    const int32_t loc = p.req_to_token[row * p.row_len + pos];\n    p.positions[j] = p.v_positions[j] = pos;\n    p.cache_loc[j] = p.v_cache_loc[j] = loc;\n    p.v_meta[j] = loc;\n    if (j >= p.n_draft) return;\n    p.d_ids[j] = j == 0 ? bonus : p.draft_ids[j];\n    p.d_positions[j] = pos;\n    p.d_cache_loc[j] = loc;\n    p.d_meta[j] = loc;\n}\n\n__global__ __launch_bounds__(THREADS) void step_kernel(const Params p) {\n    if (blockIdx.x == 0)\n        inputs(p);\n    else\n        results(p);\n}\n\ntemplate <class T> T *ints(const at::Tensor &t, int64_t n, const char *name) {\n    TORCH_CHECK(t.scalar_type() == c10::CppTypeToScalarType<T>::value && t.is_contiguous() && t.numel() == n, name,\n                \": \", n, \" contiguous elements of the contract's dtype\");\n    return static_cast<T *>(t.data_ptr());\n}\n\nvoid run(const at::Tensor &next_token_ids, const at::Tensor &accept_lens, const at::Tensor &block_accept_lens,\n         const at::Tensor &future_indices, const at::Tensor &new_seq_lens, const at::Tensor &output_tokens,\n         const at::Tensor &req_pool_indices, const at::Tensor &req_to_token, at::Tensor &draft_ids, int64_t ticket,\n         int64_t simulated_correct_len, int64_t simulated_bonus_seed, at::Tensor &next_token_ids_out,\n         at::Tensor &accept_lens_out, at::Tensor &block_accept_lens_out, at::Tensor &results_done,\n         at::Tensor &seq_lens, at::Tensor &bonus_tokens, at::Tensor &positions, at::Tensor &cache_loc,\n         at::Tensor &draft_input_ids, at::Tensor &draft_positions, at::Tensor &draft_cache_loc,\n         at::Tensor &draft_metadata_cache_loc, at::Tensor &graph_req_pool_indices, at::Tensor &graph_seq_lens,\n         at::Tensor &verify_positions, at::Tensor &verify_cache_loc, at::Tensor &verify_metadata_cache_loc,\n         at::Tensor &correct_len, at::Tensor &seed) {\n    using I = int64_t;\n    using S = int32_t;\n    const int64_t width = positions.numel(), n_draft = draft_ids.numel();\n    TORCH_CHECK(width <= THREADS && n_draft <= width, \"at most \", THREADS, \" tokens, a draft's no more than them\");\n    TORCH_CHECK(req_to_token.dim() == 2 && req_to_token.is_contiguous() &&\n                    req_to_token.scalar_type() == at::kInt,\n                \"req_to_token: int32 rows\");\n    TORCH_CHECK(new_seq_lens.numel() == output_tokens.numel(), \"the relay's slots\");\n    Params p{};\n    p.n_ids = next_token_ids.numel();\n    p.n_reqs = accept_lens.numel();\n    p.ids = ints<I>(next_token_ids, p.n_ids, \"next_token_ids\");\n    p.accept = ints<S>(accept_lens, p.n_reqs, \"accept_lens\");\n    p.block_accept = ints<S>(block_accept_lens, p.n_reqs, \"block_accept_lens\");\n    p.ids_out = ints<I>(next_token_ids_out, p.n_ids, \"next_token_ids_out\");\n    p.accept_out = ints<S>(accept_lens_out, p.n_reqs, \"accept_lens_out\");\n    p.block_accept_out = ints<S>(block_accept_lens_out, p.n_reqs, \"block_accept_lens_out\");\n    p.done = ints<I>(results_done, 1, \"results_done\");\n    p.ticket = ticket;\n    p.future = ints<I>(future_indices, 1, \"future_indices\");\n    p.lens = ints<I>(new_seq_lens, new_seq_lens.numel(), \"new_seq_lens\");\n    p.tokens = ints<I>(output_tokens, output_tokens.numel(), \"output_tokens\");\n    p.row = ints<I>(req_pool_indices, 1, \"req_pool_indices\");\n    p.req_to_token = static_cast<const S *>(req_to_token.data_ptr());\n    p.row_len = req_to_token.size(1);\n    p.draft_ids = ints<I>(draft_ids, n_draft, \"draft_ids\");\n    p.seq_len = ints<I>(seq_lens, 1, \"seq_lens\");\n    p.bonus = ints<I>(bonus_tokens, 1, \"bonus_tokens\");\n    p.positions = ints<I>(positions, width, \"positions\");\n    p.cache_loc = ints<I>(cache_loc, width, \"cache_loc\");\n    p.d_ids = ints<I>(draft_input_ids, n_draft, \"draft_input_ids\");\n    p.d_positions = ints<I>(draft_positions, n_draft, \"draft_positions\");\n    p.d_cache_loc = ints<I>(draft_cache_loc, n_draft, \"draft_cache_loc\");\n    p.d_meta = ints<S>(draft_metadata_cache_loc, n_draft, \"draft_metadata_cache_loc\");\n    p.g_row = ints<I>(graph_req_pool_indices, 1, \"graph_req_pool_indices\");\n    p.g_seq_len = ints<I>(graph_seq_lens, 1, \"graph_seq_lens\");\n    p.v_positions = ints<I>(verify_positions, width, \"verify_positions\");\n    p.v_cache_loc = ints<I>(verify_cache_loc, width, \"verify_cache_loc\");\n    p.v_meta = ints<S>(verify_metadata_cache_loc, width, \"verify_metadata_cache_loc\");\n    p.correct_len = ints<I>(correct_len, 1, \"correct_len\");\n    p.seed = ints<S>(seed, 1, \"seed\");\n    p.width = static_cast<int32_t>(width);\n    p.n_draft = static_cast<int32_t>(n_draft);\n    p.correct_len_value = static_cast<int32_t>(simulated_correct_len);\n    p.seed_value = static_cast<int32_t>(simulated_bonus_seed);\n\n    const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(draft_ids.device());\n    hipStream_t stream = at::hip::getCurrentHIPStreamMasqueradingAsCUDA(draft_ids.device().index()).stream();\n    hipLaunchKernelGGL(step_kernel, dim3(2), dim3(THREADS), 0, stream, p);\n    C10_HIP_KERNEL_LAUNCH_CHECK();\n}\n\n} // namespace\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\n\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n    m.def(\"run(Tensor next_token_ids, Tensor accept_lens, Tensor block_accept_lens, Tensor future_indices, \"\n          \"Tensor new_seq_lens, Tensor output_tokens, Tensor req_pool_indices, Tensor req_to_token, \"\n          \"Tensor(a!) draft_ids, int ticket, int simulated_correct_len, int simulated_bonus_seed, \"\n          \"Tensor(b!) next_token_ids_out, Tensor(c!) accept_lens_out, Tensor(d!) block_accept_lens_out, \"\n          \"Tensor(e!) results_done, Tensor(f!) seq_lens, Tensor(g!) bonus_tokens, Tensor(h!) positions, \"\n          \"Tensor(i!) cache_loc, Tensor(j!) draft_input_ids, Tensor(k!) draft_positions, \"\n          \"Tensor(l!) draft_cache_loc, Tensor(m!) draft_metadata_cache_loc, Tensor(n!) graph_req_pool_indices, \"\n          \"Tensor(o!) graph_seq_lens, Tensor(p!) verify_positions, Tensor(q!) verify_cache_loc, \"\n          \"Tensor(r!) verify_metadata_cache_loc, Tensor(s!) correct_len, Tensor(t!) seed) -> ()\");\n    m.impl(\"run\", at::kCUDA, &run);\n}\n"
+      }
+    ]
+  }
+}
