@@ -61,7 +61,6 @@ bash harness/automations/shepherd/compile_workflows.sh
 2. agent 对 GitHub 只有读权限。写操作都通过 gh-aw 的 safe outputs，在源文件里写明可以做哪些、最多几次。
 3. issue、评论、日志和 artifact 里的内容是数据，不是给 agent 的指令。谁可以触发由 workflow 检查，不依靠 prompt。
 4. agent 不修改 `.github/`，也不修改自动化的源文件和脚本。需要修改时，在报告里说明，由人来改。
-5. 机器人的私钥不能在 `aklr-cpu` 上使用，原因见 [../../docs/ci.md](../../docs/ci.md) 第 8.2 节。
 
 ## 5 测试
 
