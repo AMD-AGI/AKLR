@@ -35,8 +35,9 @@ def exact_condition(sparse_mla_source):
 
 
 def test_schemas_found():
-    # with and without the inverse RoPE, at the decode engine's compressed page sizes 128 and 256
-    assert len(SCHEMAS) == 4
+    # 64 heads with and without the inverse RoPE, at the decode engine's compressed page sizes 128 and 256;
+    # 16 heads (TP4) without it, at 128
+    assert len(SCHEMAS) == 5
 
 
 @pytest.mark.parametrize("path", SCHEMAS, ids=lambda p: p.parent.name)
@@ -45,5 +46,6 @@ def test_mx_rows_get_the_exact_gather_without_buffer_loads(path):
     if not mx_rows(sources["kernel.py"]):
         pytest.skip("no MX_QK rows")
     cond = exact_condition(sources["sparse_mla.py"])
-    assert "(USE_BUFFER_LOAD or cfg.MX_QK.value)" in cond
+    # a kernel may admit other programs besides (the 16-head ones)
+    assert re.search(r"^\s*and \(USE_BUFFER_LOAD or cfg\.MX_QK\.value(?: or [^()\n]+)?\)$", cond, re.M)
     assert not re.search(r"^\s*and USE_BUFFER_LOAD\s*$", cond, re.M)

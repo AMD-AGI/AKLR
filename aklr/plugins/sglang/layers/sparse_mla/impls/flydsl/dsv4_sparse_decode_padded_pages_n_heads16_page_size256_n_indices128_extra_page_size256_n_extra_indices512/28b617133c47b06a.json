@@ -1,0 +1,551 @@
+{
+  "schema_version": 5,
+  "name": "dsv4_sparse_decode_padded_pages_n_heads16_page_size256_n_indices128_extra_page_size256_n_extra_indices512",
+  "contract_id": "dsv4_sparse_decode@1.0",
+  "description": "DeepSeek-V4's sparse decode attention as sglang's aiter_sparse_decode_fwd runs it on gfx950 for the decode, target_verify and draft steps on the V4 KV pool: each head of each token attends the slots its sliding-window list names in the SWA pool and the slots its compressed list names in the compressed pool (-1: none), keys and values the slots' 512 decoded values (448 fp8 codes times their ue8m0 scale, then 64 bf16 RoPE values), scores q . key * sm_scale, the head's sink in the softmax's denominator only; with freqs the last 64 values of each head are then rotated back by the token's position (the inverse RoPE sglang folds into the call).",
+  "op_type": "sparse_mla",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Query rows in this call, one token each."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Query heads on this rank."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of the SWA pool."
+    },
+    "page_size": {
+      "type": "const",
+      "value": 256,
+      "description": "Slots per page of the SWA pool."
+    },
+    "n_indices": {
+      "type": "const",
+      "value": 128,
+      "description": "SWA slots per token."
+    },
+    "n_extra_pages": {
+      "type": "var",
+      "description": "Pages of the compressed pool."
+    },
+    "extra_page_size": {
+      "type": "const",
+      "value": 256,
+      "description": "Slots per page of the compressed pool."
+    },
+    "n_extra_indices": {
+      "type": "const",
+      "value": 512,
+      "description": "Compressed slots per token."
+    }
+  },
+  "attrs": {
+    "has_freqs": false,
+    "has_positions": false
+  },
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        512
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's query per head: the latent's 448 values, then 64 RoPE'd values."
+    },
+    "kv_cache": {
+      "shape": [
+        "n_pages",
+        "page_size",
+        1,
+        584
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "deepseekv4_fp8_kv_cache"
+      },
+      "description": "This layer's SWA pool, sglang's V4 pages."
+    },
+    "indices": {
+      "shape": [
+        "n_tokens",
+        "n_indices"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_pages * page_size - 1",
+        "distinct": false
+      },
+      "description": "The SWA slots each token reads; -1: none."
+    },
+    "extra_kv_cache": {
+      "shape": [
+        "n_extra_pages",
+        "extra_page_size",
+        1,
+        584
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "deepseekv4_fp8_kv_cache"
+      },
+      "description": "This layer's compressed pool, sglang's V4 pages."
+    },
+    "extra_indices": {
+      "shape": [
+        "n_tokens",
+        "n_extra_indices"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_extra_pages * extra_page_size - 1",
+        "distinct": false
+      },
+      "description": "The compressed slots each token reads; -1: none."
+    },
+    "attn_sink": {
+      "shape": [
+        "n_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per-head logit in each softmax's denominator only."
+    },
+    "sm_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every score; DeepSeek-V4's is 512 ** -0.5."
+    }
+  },
+  "outputs": {
+    "output": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        512
+      ],
+      "dtype": "bfloat16",
+      "description": "Each head's softmax-weighted sum of the keys it reads, 0 for a token that reads none."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 36,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 72,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 84,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 96,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 108,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 128,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 132,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 144,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 156,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 168,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 180,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 192,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 256,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 264,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 288,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 312,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 336,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 360,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 384,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 432,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 480,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 528,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 576,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 624,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 672,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 720,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 768,
+        "n_pages": 840,
+        "n_extra_pages": 331739
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "padded_pages": {
+        "layouts": {
+          "kv_cache": {
+            "kind": "deepseekv4_kv_pages"
+          },
+          "extra_kv_cache": {
+            "kind": "deepseekv4_kv_pages"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "kv_cache_layout",
+            "expected_value": "padded_pages"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "entry_point": "kernel.py::run",
+    "sources": []
+  }
+}

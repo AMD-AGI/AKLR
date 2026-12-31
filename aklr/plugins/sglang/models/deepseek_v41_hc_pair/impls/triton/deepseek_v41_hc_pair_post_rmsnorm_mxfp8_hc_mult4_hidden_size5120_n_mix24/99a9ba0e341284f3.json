@@ -1,0 +1,258 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_hc_pair_post_rmsnorm_mxfp8_hc_mult4_hidden_size5120_n_mix24",
+  "contract_id": "deepseek_v41_hc_pair_post_rmsnorm_mxfp8@1.0",
+  "description": "residual_out[:, k] = pending_post[k] * x + sum_j pending_comb[j, k] * residual[:, j] (fp32, multiplies and adds in that order, none contracted), rounded to bf16; the copies below are residual_out's. y = sum_k pre_prev[k] * copy_k in fp32 (copy order), rounded to bf16. The boundary's coefficients, of the copies flattened to v = [copy_0, ..., copy_{hc-1}] (flat_size columns, as hc_fn's): mix = v hc_fn^T, r = 1 / sqrt(sum v**2 / flat_size + rms_eps); pre = sigmoid(mix[:, :hc] * r * hc_scale[0] + hc_base[:hc]) + hc_eps; post = 2 * sigmoid(mix[:, hc:2hc] * r * hc_scale[1] + hc_base[hc:2hc]); c = mix[:, 2hc:] * r * hc_scale[2] + hc_base[2hc:] as [hc, hc]; comb = softmax(c) over its last axis + hc_eps, divided by its column sums + hc_eps; then sinkhorn_iters - 1 times its row sums + hc_eps, then its column sums + hc_eps, divide it. fp32. normed = y * rsqrt(mean(y**2 over the row) + eps) * weight in fp32, rounded to bf16; each 32 consecutive columns of normed quantized to fp8 e4m3 by the smallest power of two >= their amax / 448 (amax floored at 1e-10, exponent clamped to [1, 254]): quantized holds normed / scale, clamped to +-448, and scales the scale's ue8m0 exponent byte.",
+  "op_type": "deepseek_v41_hc_pair",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "hc_mult": {
+      "type": "const",
+      "value": 4,
+      "description": "Residual copies: 4."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 5120,
+      "description": "Hidden size: columns of a copy, a multiple of 64."
+    },
+    "n_mix": {
+      "type": "const",
+      "value": 24,
+      "description": "Mixing statistics per row: (2 + hc_mult) * hc_mult."
+    },
+    "flat_size": {
+      "type": "const",
+      "value": 20480,
+      "description": "Columns of hc_fn: every copy's, hc_mult * hidden_size."
+    },
+    "hidden_blocks": {
+      "type": "const",
+      "value": 160,
+      "description": "Scales per row: one per 32 columns."
+    }
+  },
+  "attrs": {
+    "sinkhorn_iters": 20
+  },
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The previous sublayer's output rows, its post still pending."
+    },
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "hc_mult",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The residual copies."
+    },
+    "pending_post": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The previous sublayer's post weight per copy."
+    },
+    "pending_comb": {
+      "shape": [
+        "n_tokens",
+        "hc_mult",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The previous sublayer's copies' mix, [j, k] mixing copy j into copy k."
+    },
+    "pre_prev": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The previous pre: each copy's collapse weight."
+    },
+    "hc_fn": {
+      "shape": [
+        "n_mix",
+        "flat_size"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The mixing projection over every copy's columns, fp32."
+    },
+    "hc_scale": {
+      "shape": [3],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -4,
+        "log2_hi": 0
+      },
+      "description": "The scales of pre, post and comb's statistics."
+    },
+    "hc_base": {
+      "shape": [
+        "n_mix"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The biases of pre, post and comb."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The norm's weight."
+    },
+    "rms_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the copies' mean square."
+    },
+    "hc_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to pre and to the sinkhorn's sums."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the collapse's mean square in the norm."
+    }
+  },
+  "outputs": {
+    "residual_out": {
+      "shape": [
+        "n_tokens",
+        "hc_mult",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The residual copies after the pending post, bf16."
+    },
+    "normed": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The norm of the collapse, bf16."
+    },
+    "quantized": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "Each element of normed over its 32 columns' scale, fp8 e4m3."
+    },
+    "scales": {
+      "shape": [
+        "n_tokens",
+        "hidden_blocks"
+      ],
+      "dtype": "uint8",
+      "description": "The ue8m0 exponent byte of each 32 columns' scale: scale = 2**(byte - 127)."
+    },
+    "pre": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "The boundary's collapse weight per copy."
+    },
+    "post": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "The boundary's post weight per copy."
+    },
+    "comb": {
+      "shape": [
+        "n_tokens",
+        "hc_mult",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "The boundary's copies' mix, [j, k] mixing copy j into copy k."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 288
+      },
+      "scalars": {
+        "rms_eps": 9.999999682655225e-21,
+        "hc_eps": 9.999999974752427e-07,
+        "eps": 9.999999682655225e-21
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8.0"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"DeepSeek-V4's mHC sublayer boundary with the pending post, then the norm of its collapse with MXFP8 quantization and\nthe boundary's coefficients (pre, post, sinkhorn comb), in two launches. The first launch: each program owns BLOCK_M rows and one SLICE-wide hidden slice of every\nresidual copy, walked CHUNK columns at a time. Per copy k it applies the pending post,\nres_out[k] = post[k] * x + sum_j comb[j, k] * res[j] (fp32, no contraction, rounded to bf16), accumulates the collapse\ny = sum_k pre[k] * res_out[k] and the slice's mixing partials res_out[k] . hc_fn[:, k] and squares. Without a pending\npost the copies are read as they are.\n\nThe copies the mixing dot reads are bf16 values (res_out is rounded before the statistics; the residual is bf16), so\nthe fp32 dot is three bf16 MFMAs: hc_fn = w_hi + w_lo + w_lo2, w_hi and w_lo the upper 16 bits of what the terms\nbefore them left and w_lo2 the rest (exact in bf16; truncation never rounds a finite weight past bf16's range), and\neach product of a bf16 copy and a bf16 term is exact in the fp32 accumulator. That keeps the fp32 dot's accuracy\non gfx950's bf16 MFMA (v_mfma_f32_16x16x32_bf16) instead of its fp32 one (v_mfma_f32_16x16x4_f32), a sixteenth of the\nrate; res_out and y are the fp32 kernel's, bit for bit.\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _upper(v):\n    # v's sign, exponent and upper 7 mantissa bits: a bf16 value, and v - _upper(v) is exact\n    return (v.to(tl.uint32, bitcast=True) & 0xFFFF0000).to(tl.float32, bitcast=True)\n\n\n@triton.jit(do_not_specialize=[\"M\"])\ndef _boundary_kernel(\n    x_ptr, res_ptr, post_ptr, comb_ptr, pre_ptr, w_ptr, res_out_ptr, y_ptr, part_ptr, M,\n    H: tl.constexpr, MIX: tl.constexpr, MIX_PAD: tl.constexpr, BLOCK_M: tl.constexpr, SLICE: tl.constexpr,\n    CHUNK: tl.constexpr, HAS_POST: tl.constexpr, HAS_COMBINE: tl.constexpr, EVEN_M: tl.constexpr,\n):\n    pid_m = tl.program_id(0)\n    pid_s = tl.program_id(1)\n    offs_m = (pid_m * BLOCK_M + tl.arange(0, BLOCK_M)).to(tl.int64)\n    # every row block full: no row mask, so the row-tile loads and stores carry no compare/select\n    if EVEN_M:\n        m2 = None\n        zero = None\n    else:\n        m2 = (offs_m < M)[:, None]\n        zero = 0.0\n    offs_n = tl.arange(0, MIX_PAD)\n    mask_n = offs_n < MIX\n    cj = tl.arange(0, 4)\n    cc = tl.arange(0, 16)\n    if HAS_POST:\n        post_t = tl.load(post_ptr + offs_m[:, None] * 4 + cj[None, :], mask=m2, other=zero)\n        comb_t = tl.load(comb_ptr + offs_m[:, None] * 16 + cc[None, :], mask=m2, other=zero)\n    if HAS_COMBINE:\n        pre_t = tl.load(pre_ptr + offs_m[:, None] * 4 + cj[None, :], mask=m2, other=zero)\n    acc = tl.zeros([BLOCK_M, MIX_PAD], dtype=tl.float32)\n    sq = tl.zeros([BLOCK_M, CHUNK], dtype=tl.float32)\n    for c in tl.static_range(SLICE // CHUNK):\n        offs_h = pid_s * SLICE + c * CHUNK + tl.arange(0, CHUNK)\n        r_off = offs_m[:, None] * (4 * H) + offs_h[None, :]\n        if HAS_POST:\n            # x, residual and res_out are touched once: stream them so hc_fn and y stay in L2\n            xa = tl.load(x_ptr + offs_m[:, None] * H + offs_h[None, :], mask=m2, other=zero,\n                         cache_modifier=\".cg\", eviction_policy=\"evict_first\").to(tl.float32)\n            r0 = tl.load(res_ptr + r_off, mask=m2, other=zero, cache_modifier=\".cg\", eviction_policy=\"evict_first\").to(tl.float32)\n            r1 = tl.load(res_ptr + r_off + H, mask=m2, other=zero, cache_modifier=\".cg\", eviction_policy=\"evict_first\").to(tl.float32)\n            r2 = tl.load(res_ptr + r_off + 2 * H, mask=m2, other=zero, cache_modifier=\".cg\", eviction_policy=\"evict_first\").to(tl.float32)\n            r3 = tl.load(res_ptr + r_off + 3 * H, mask=m2, other=zero, cache_modifier=\".cg\", eviction_policy=\"evict_first\").to(tl.float32)\n        y = tl.zeros([BLOCK_M, CHUNK], dtype=tl.float32)\n        for k in tl.static_range(4):\n            if HAS_POST:\n                pk = tl.sum(tl.where((cj == k)[None, :], post_t, 0.0), axis=1)\n                c0 = tl.sum(tl.where((cc == k)[None, :], comb_t, 0.0), axis=1)\n                c1 = tl.sum(tl.where((cc == 4 + k)[None, :], comb_t, 0.0), axis=1)\n                c2 = tl.sum(tl.where((cc == 8 + k)[None, :], comb_t, 0.0), axis=1)\n                c3 = tl.sum(tl.where((cc == 12 + k)[None, :], comb_t, 0.0), axis=1)\n                v = xa * pk[:, None]\n                v += r0 * c0[:, None]\n                v += r1 * c1[:, None]\n                v += r2 * c2[:, None]\n                v += r3 * c3[:, None]\n                vb = v.to(tl.bfloat16)\n                tl.store(res_out_ptr + r_off + k * H, vb, mask=m2, cache_modifier=\".cs\")\n            else:\n                vb = tl.load(res_ptr + r_off + k * H, mask=m2, other=zero)\n            xt = vb.to(tl.float32)\n            if HAS_COMBINE:\n                pp = tl.sum(tl.where((cj == k)[None, :], pre_t, 0.0), axis=1)\n                y += pp[:, None] * xt\n            w = tl.load(w_ptr + offs_n[None, :] * (4 * H) + k * H + offs_h[:, None], mask=mask_n[None, :], other=0.0)\n            w_hi = _upper(w)\n            rest = w - w_hi\n            w_lo = _upper(rest)\n            w_lo2 = (rest - w_lo).to(tl.bfloat16)\n            w_hi = w_hi.to(tl.bfloat16)\n            w_lo = w_lo.to(tl.bfloat16)\n            acc = tl.dot(vb, w_hi, acc)\n            acc = tl.dot(vb, w_lo, acc)\n            acc = tl.dot(vb, w_lo2, acc)\n            sq += xt * xt\n        if HAS_COMBINE:\n            tl.store(y_ptr + offs_m[:, None] * H + offs_h[None, :], y.to(tl.bfloat16), mask=m2, cache_modifier=\".wt\")\n    # the slice's sum of squares rides in column MIX of its mixing partials: one store, one record per row\n    acc = tl.where((offs_n == MIX)[None, :], tl.sum(sq, axis=1)[:, None], acc)\n    col_ok = (offs_n <= MIX)[None, :]\n    if not EVEN_M:\n        col_ok = m2 & col_ok\n    tl.store(part_ptr + (pid_s * M + offs_m[:, None]) * (MIX + 1) + offs_n[None, :], acc, mask=col_ok)\n\n\n@triton.jit\ndef _norm_sinkhorn_kernel(\n    y_ptr, w_ptr, normed_ptr, q_ptr, scales_ptr, part_ptr, scale_ptr, base_ptr,\n    pre_ptr, post_ptr, comb_ptr, M, inv_k, rms_eps, hc_eps, eps,\n    H: tl.constexpr, MIX: tl.constexpr, SLICES: tl.constexpr, SLICES_PAD: tl.constexpr, ITERS: tl.constexpr,\n    CHUNK: tl.constexpr, ROWS: tl.constexpr,\n):\n    \"\"\"Three independent programs per pair of rows: axis 1 = 0 and 1 reduce one row's mixing partials and run its\n    sinkhorn, axis 1 = 2 norms both rows' y and quantizes them per 32 columns to ue8m0-scaled fp8 e4m3, reading the\n    norm weight once for the pair.\"\"\"\n    pair = tl.program_id(0).to(tl.int64)\n    sel = tl.program_id(1)\n    if sel < 2:\n        row = pair * 2 + sel\n        if row < M:\n            _coefficients(part_ptr, scale_ptr, base_ptr, pre_ptr, post_ptr, comb_ptr, row, M, inv_k,\n                          rms_eps, hc_eps, MIX, SLICES, SLICES_PAD, ITERS)\n    else:\n        r_idx = tl.arange(0, ROWS)\n        offs = r_idx[:, None] * CHUNK + tl.arange(0, CHUNK)[None, :]\n        ok = (r_idx < H // CHUNK)[:, None]\n        wv = tl.load(w_ptr + offs, mask=ok, other=0.0).to(tl.float32)\n        # both rows' y loaded before either row's stores, so the second load is not ordered behind them\n        row0 = pair * 2\n        row1 = row0 + 1\n        y0 = tl.load(y_ptr + row0 * H + offs, mask=ok, other=0.0).to(tl.float32)\n        y1 = tl.load(y_ptr + row1 * H + offs, mask=ok & (row1 < M), other=0.0).to(tl.float32)\n        _norm_quant(y0, wv, normed_ptr, q_ptr, scales_ptr, row0, offs, ok, eps, H, CHUNK, ROWS)\n        if row1 < M:\n            _norm_quant(y1, wv, normed_ptr, q_ptr, scales_ptr, row1, offs, ok, eps, H, CHUNK, ROWS)\n\n\n@triton.jit\ndef _coefficients(part_ptr, scale_ptr, base_ptr, pre_ptr, post_ptr, comb_ptr, row, M, inv_k, rms_eps,\n                  hc_eps, MIX: tl.constexpr, SLICES: tl.constexpr, SLICES_PAD: tl.constexpr, ITERS: tl.constexpr):\n    j = tl.arange(0, 4)\n    jj = j[:, None]\n    kk = j[None, :]\n    # the 27 scale/base words issued before the 80-slice partials reduction, so their latency hides under it\n    s0 = tl.load(scale_ptr + 0)\n    s1 = tl.load(scale_ptr + 1)\n    s2 = tl.load(scale_ptr + 2)\n    b_pre = tl.load(base_ptr + j)\n    b_post = tl.load(base_ptr + 4 + j)\n    b_comb = tl.load(base_ptr + 8 + jj * 4 + kk)\n    s_idx = tl.arange(0, SLICES_PAD)\n    s_ok = s_idx < SLICES\n    off = (s_idx.to(tl.int64) * M + row) * (MIX + 1)\n    a_pre = tl.sum(tl.load(part_ptr + off[:, None] + j[None, :], mask=s_ok[:, None], other=0.0), axis=0)\n    a_post = tl.sum(tl.load(part_ptr + off[:, None] + 4 + j[None, :], mask=s_ok[:, None], other=0.0), axis=0)\n    # comb's 16 logits reduced as a flat [16] and reshaped: the compiler converts the layout once, where a 4x4 sliced\n    # from [SLICES_PAD, 4, 4] makes each of the sinkhorn's 40 row/column sums costly\n    e = tl.arange(0, 16)\n    a_comb = tl.reshape(\n        tl.sum(tl.load(part_ptr + off[:, None] + 8 + e[None, :], mask=s_ok[:, None], other=0.0), axis=0), (4, 4))\n    sq = tl.sum(tl.load(part_ptr + off + MIX, mask=s_ok, other=0.0), axis=0)\n    r = 1.0 / tl.sqrt_rn(sq * inv_k + rms_eps)\n    pre = tl.sigmoid(a_pre * r * s0 + b_pre) + hc_eps\n    tl.store(pre_ptr + row * 4 + j, pre)\n    post = 2.0 * tl.sigmoid(a_post * r * s1 + b_post)\n    tl.store(post_ptr + row * 4 + j, post)\n    cp = comb_ptr + row * 16 + jj * 4 + kk\n    comb = a_comb * r * s2 + b_comb\n    comb = tl.exp(comb - tl.max(comb, axis=1)[:, None])\n    comb = comb / tl.sum(comb, axis=1)[:, None] + hc_eps\n    comb = comb / (tl.sum(comb, axis=0)[None, :] + hc_eps)\n    for _ in tl.static_range(ITERS - 1):\n        comb = comb / (tl.sum(comb, axis=1)[:, None] + hc_eps)\n        comb = comb / (tl.sum(comb, axis=0)[None, :] + hc_eps)\n    tl.store(cp, comb)\n\n\n@triton.jit\ndef _norm_quant(yv, wv, normed_ptr, q_ptr, scales_ptr, row, offs, ok, eps, H: tl.constexpr, CHUNK: tl.constexpr,\n                ROWS: tl.constexpr):\n    # yv: the row held once in registers as [ROWS, CHUNK], the padding rows zero, so y is read once\n    rstd = 1.0 / tl.sqrt_rn(tl.sum(tl.sum(yv * yv, axis=1), axis=0) / H + eps)\n    nb = (yv * rstd * wv).to(tl.bfloat16)\n    tl.store(normed_ptr + row * H + offs, nb, mask=ok, cache_modifier=\".cs\")\n    G: tl.constexpr = ROWS * CHUNK // 32\n    yg = tl.reshape(nb.to(tl.float32), (G, 32))\n    amax = tl.maximum(tl.max(tl.abs(yg), axis=1), 1e-10)\n    bits = (amax * (1.0 / 448.0)).to(tl.int32, bitcast=True)\n    ex = ((bits >> 23) & 0xFF) + ((bits & 0x7FFFFF) != 0).to(tl.int32)\n    ex = tl.minimum(tl.maximum(ex, 1), 254)\n    # 2^-(ex-127) as a power of two: multiplying by it is exactly the divide by the scale for any finite amax\n    inv_sc = (tl.maximum(254 - ex, 1) << 23).to(tl.float32, bitcast=True)\n    qv = tl.clamp(yg * inv_sc[:, None], -448.0, 448.0).to(tl.float8e4nv)\n    tl.store(q_ptr + row * H + offs, tl.reshape(qv, (ROWS, CHUNK)), mask=ok, cache_modifier=\".cs\")\n    goffs = tl.arange(0, G)\n    tl.store(scales_ptr + row * (H // 32) + goffs, ex.to(tl.uint8), mask=goffs < H // 32)\n\n\n# slice width -> BLOCK_M, CHUNK, num_warps, num_stages, as the fp32-dot kernel before this one picked them (32 columns\n# on one warp).\n_CONFIGS = {32: (16, 32, 1, 1), 64: (16, 64, 2, 1)}\n_SLICE = 64\n_NORM_CHUNK = 1024\n\n\ndef run(\n    *, x, residual, pending_post, pending_comb, pre_prev, hc_fn, hc_scale, hc_base, weight, sinkhorn_iters, rms_eps,\n    hc_eps, eps, residual_out, normed, quantized, scales, pre, post, comb,\n):\n    m, hc, h = residual.shape\n    mix = hc_fn.shape[0]\n    slices = h // _SLICE\n    dev = residual.device\n    y = torch.empty((m, h), dtype=torch.bfloat16, device=dev)\n    part = torch.empty((slices, m, mix + 1), dtype=torch.float32, device=dev)\n    bm, chunk, warps, stages = _CONFIGS[_SLICE]\n    _boundary_kernel[(triton.cdiv(m, bm), slices)](\n        x, residual, pending_post, pending_comb, pre_prev, hc_fn, residual_out, y, part, m,\n        H=h, MIX=mix, MIX_PAD=32, BLOCK_M=bm, SLICE=_SLICE, CHUNK=chunk, HAS_POST=True, HAS_COMBINE=True,\n        EVEN_M=m % bm == 0,\n        num_warps=warps, num_stages=stages, enable_fp_fusion=False,\n    )\n    _norm_sinkhorn_kernel[(triton.cdiv(m, 2), 3)](\n        y, weight, normed, quantized, scales, part, hc_scale, hc_base, pre, post, comb, m,\n        1.0 / (hc * h), rms_eps, hc_eps, eps,\n        H=h, MIX=mix, SLICES=slices, SLICES_PAD=triton.next_power_of_2(slices), ITERS=sinkhorn_iters,\n        CHUNK=_NORM_CHUNK, ROWS=triton.next_power_of_2(h // _NORM_CHUNK), num_warps=4, enable_fp_fusion=False,\n    )\n"
+      }
+    ]
+  }
+}
