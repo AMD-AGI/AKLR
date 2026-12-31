@@ -16,6 +16,7 @@ from aklr.plugins.sglang.models.deepseek_v2.contract import (
     DEEPSEEK_V2_FP8_MOE_FRONT,
     DEEPSEEK_V2_MXFP4_MOE,
 )
+from aklr.plugins.sglang.models.deepseek_v4_moe import api as deepseek_v4_moe_api
 
 __all__ = ["deepseek_v2_fp8_moe", "deepseek_v2_fp8_moe_front", "deepseek_v2_mxfp4_moe"]
 
@@ -100,7 +101,16 @@ def _moe_forward_normal(
     if _forward_normal_falls_back(
         self, skip_shared_experts, use_vision_topk, return_moe_output or leave_output_sum
     ):
-        return FallbackReason.OUT_OF_CONTRACT
+        # A DeepSeek-V4 block (sqrt-softplus router, MXFP4 experts) runs as one
+        # deepseek_v4_moe op instead; anything else stays on sglang.
+        return deepseek_v4_moe_api.forward_normal(
+            self,
+            hidden_states,
+            skip_shared_experts,
+            use_vision_topk,
+            return_moe_output,
+            leave_output_sum,
+        )
     if _expert_parallel():
         # a rank's share of the experts: the whole-layer ops hold every expert, the front op takes the steps
         # up to aiter's expert GEMMs
