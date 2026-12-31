@@ -12,13 +12,13 @@ engine:
 max-daily-ai-credits: -1
 
 pre-steps:
-  # ci's jobs run in containers as root on the same machines, and only root can delete what they leave
+  # ci's jobs run in containers as root on the same machines, and only root can delete what they leave. The image is one gh-aw pulls anyway
   - name: Start from an empty workspace
     run: |
       [[ "$GITHUB_WORKSPACE" == "$RUNNER_WORKSPACE"/* ]] || { echo "::error::unexpected workspace $GITHUB_WORKSPACE"; exit 1; }
-      docker run --rm --network none -v "$GITHUB_WORKSPACE:/workspace" \
-        public.ecr.aws/docker/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 \
-        find /workspace -mindepth 1 -delete
+      docker run --rm --network none --user 0 --entrypoint find -v "$GITHUB_WORKSPACE:/workspace" \
+        ghcr.io/github/gh-aw-firewall/squid:0.30.2@sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f \
+        /workspace -mindepth 1 -delete
   # aklr-cpu has none, and gh-aw installs its sandbox with it
   - name: Install gh
     env:
@@ -46,13 +46,13 @@ jobs:
   detection:
     timeout-minutes: 20
     pre-steps:
-      # ci's jobs run in containers as root on the same machines, and only root can delete what they leave
+      # ci's jobs run in containers as root on the same machines, and only root can delete what they leave. The image is one gh-aw pulls anyway
       - name: Start from an empty workspace
         run: |
           [[ "$GITHUB_WORKSPACE" == "$RUNNER_WORKSPACE"/* ]] || { echo "::error::unexpected workspace $GITHUB_WORKSPACE"; exit 1; }
-          docker run --rm --network none -v "$GITHUB_WORKSPACE:/workspace" \
-            public.ecr.aws/docker/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 \
-            find /workspace -mindepth 1 -delete
+          docker run --rm --network none --user 0 --entrypoint find -v "$GITHUB_WORKSPACE:/workspace" \
+            ghcr.io/github/gh-aw-firewall/squid:0.30.2@sha256:2a78e543c1cdce11e7970d87aab8c2c9320991308d22ff222f2c23cefdd0de1f \
+            /workspace -mindepth 1 -delete
       # aklr-cpu has none, and gh-aw installs its sandbox with it
       - name: Install gh
         env:
