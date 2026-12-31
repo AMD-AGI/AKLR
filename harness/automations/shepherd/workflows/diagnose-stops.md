@@ -41,7 +41,9 @@ environment:
   name: shepherd
   deployment: false
 
-runs-on: aklr-shepherd
+runs-on: aklr-cpu
+runner:
+  topology: arc-dind  # its Docker does not see the runner's files outside of _work
 timeout-minutes: 30
 
 model: ${{ vars.SHEPHERD_LLM_MODEL }}

@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH_AW: the gh-aw to compile with, v1.2.2 as the locks say (default: the extension of gh)
+# GH_AW: the gh-aw to compile with, v1.5.6 as the locks say (default: the extension of gh)
 set -euo pipefail
 
 [[ $# == 0 || ($# == 1 && $1 == --check) ]] || { echo "usage: $0 [--check]" >&2; exit 2; }
@@ -28,6 +28,16 @@ if ! output=$(cd "$stage" && ${GH_AW:-gh aw} compile --no-check-update 2>&1); th
   printf '%s\n' "$output" >&2
   exit 1
 fi
+
+# The sandbox's default network, 172.30.0.0/24, is inside one that aklr-cpu routes to. A source can set another for the
+# agent only in non-strict mode, and for the threat detection not at all.
+subnet=192.168.233.0/24
+for lock in "$stage/$dst"/*.lock.yml; do
+  sed -i 's|\\"network\\":{|&\\"subnet\\":\\"'"$subnet"'\\",|g' "$lock"
+  sandboxes=$(grep -c 'awf --config' "$lock") subnets=$(grep -oF "$subnet" "$lock" | wc -l)
+  ((sandboxes > 0 && sandboxes == subnets)) ||
+    { echo "$(basename "$lock"): $sandboxes sandboxes, $subnets with the subnet" >&2; exit 1; }
+done
 
 code=0
 stale=()

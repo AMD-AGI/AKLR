@@ -1,11 +1,11 @@
 ---
 steps:
   - name: Install what code-lint checks with
-    env:
-      LINT_ENV: /tmp/gh-aw/agent/lint-env
-      TEST_ENV: /tmp/gh-aw/agent/test-env
-      PRE_COMMIT_HOME: /tmp/gh-aw/agent/lint-env/pre-commit
     run: |
+      # the sandbox sees this folder and may write to it
+      LINT_ENV="$RUNNER_TEMP/gh-aw/sandbox/agent/lint-env"
+      TEST_ENV="$RUNNER_TEMP/gh-aw/sandbox/agent/test-env"
+      export PRE_COMMIT_HOME="$LINT_ENV/pre-commit"
       python3 -m venv --clear "$LINT_ENV"
       "$LINT_ENV/bin/python" -m pip install -r requirements.txt
       "$LINT_ENV/bin/pre-commit" install-hooks
@@ -16,7 +16,7 @@ steps:
       chmod -R a+rwX "$LINT_ENV" "$TEST_ENV"
 ---
 
-`/tmp/gh-aw/agent/lint-env/bin` holds the `pre-commit`, `ruff` and `mypy` that `lint` uses: put that folder first on
-`PATH` and set `PRE_COMMIT_HOME=/tmp/gh-aw/agent/lint-env/pre-commit`. `/tmp/gh-aw/agent/test-env/bin/python` has
-`pytest` and the CPU build of torch, so from the repository's root `aklr` imports under it: run `python -m aklr` and
-the tests with it. The runner's own `python3` has none of it, and no `pip`. Say what you could not run.
+`$RUNNER_TEMP/gh-aw/sandbox/agent` holds two environments. `lint-env/bin` has the `pre-commit`, `ruff` and `mypy` that
+`lint` uses: put that folder first on `PATH` and set `PRE_COMMIT_HOME` to `lint-env/pre-commit`. `test-env/bin/python`
+has `pytest` and the CPU build of torch, so from the repository's root `aklr` imports under it: run `python -m aklr` and
+the tests with it. The sandbox's own Python has none of it. Say what you could not run.

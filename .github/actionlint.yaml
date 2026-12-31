@@ -1,2 +1,2 @@
 self-hosted-runner:
-  labels: [aklr-cpu, aklr-gpu-mi300x, aklr-gpu-mi355x, aklr-shepherd]
+  labels: [aklr-cpu, aklr-gpu-mi300x, aklr-gpu-mi355x]

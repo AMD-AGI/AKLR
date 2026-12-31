@@ -38,7 +38,7 @@ GitHub 只从默认分支读取由 `schedule`、`issues` 和 `workflow_run` 触�
 GitHub 运行的是编译出来的 `.lock.yml`，不要手工修改它。改了 `workflows/` 之后重新编译，两边一起提交：
 
 ```bash
-gh extension install github/gh-aw --pin v1.2.2
+gh extension install github/gh-aw --pin v1.5.6
 bash harness/automations/shepherd/compile_workflows.sh
 bash harness/automations/shepherd/compile_workflows.sh --check   # 只检查是不是最新的
 ```
@@ -47,7 +47,7 @@ bash harness/automations/shepherd/compile_workflows.sh --check   # 只检查是�
 
 | 名字 | 种类 | 作用 |
 |---|---|---|
-| `aklr-shepherd` | runner | agent 在它上面运行 |
+| `aklr-cpu` | runner | agent 在它上面的沙箱里运行，只能访问允许的网站，也拿不到模型的 key |
 | `shepherd` | environment | 存放下面的 secret |
 | `SHEPHERD_LLM_API_KEY` | secret | 调用模型 |
 | `SHEPHERD_APP_ID`、`SHEPHERD_APP_PRIVATE_KEY` | variable、secret | 机器人 `aklr-shepherd[bot]` 的身份，用来开 PR 和写评论 |
