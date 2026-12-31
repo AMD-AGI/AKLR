@@ -152,7 +152,7 @@
 
 | 规则 | 说明 | 在哪里检查 |
 |---|---|---|
-| 不修改引擎的代码，只用引擎给 plugin 留的入口 | 有两处例外，见 [sglang/monokernels 的 README](../aklr/plugins/sglang/monokernels/README.md) 第 3 节 | 人工 |
+| 不修改引擎的代码，只用引擎给 plugin 留的入口 | 有一处例外：mono 会包住草稿模型的 `forward`，因为 SGLang 的入口不交出草稿模型的推理。见 [sglang/monokernels 的 README](../aklr/plugins/sglang/monokernels/README.md) 第 3 节 | 人工 |
 | 没有可用的 kernel 时，运行引擎自己的代码 | 用一个 kernel 完成整步推理的例外：缺少 kernel 时报错退出 | 人工 |
 | 调用 `dispatcher` 返回的函数时，必须传的输入都要传 | `dispatcher` 决定一次调用用 AKLR 的 kernel，还是用引擎的代码 | `static_check`（`DispatcherIsGivenTheInputs`） |
 | 计算的精度不比引擎低 | 例如不能为了快，把权重另存成更低的精度来算 | 人工 |
@@ -177,7 +177,7 @@
 | `sglang/kernels` | 只接管名字不以下划线开头的函数。参数的名字、顺序和默认值与它相同。目录的位置与 SGLang 的源文件对应 | [README](../aklr/plugins/sglang/kernels/README.md) 第 3 节 |
 | `sglang/layers` | 子类只继承被接管的那个类，只重写它已有的方法 | [README](../aklr/plugins/sglang/layers/README.md) 第 3 节 |
 | `sglang/models` | 新增模型，或者在模型里新增一块计算，先提 issue，同意后再写。整个模型要比 SGLang 快 | [README](../aklr/plugins/sglang/models/README.md) 第 2、3 节 |
-| `sglang/monokernels` | 一个声明只支持 SGLang 的一个版本。缺少 kernel 时报错退出。等待别的卡最多 60 秒 | [README](../aklr/plugins/sglang/monokernels/README.md) 第 3 节 |
+| `sglang/monokernels` | 一个声明只支持对照过的 SGLang 版本。kernel 只通过 `choose_kernels` 来选，缺少时报错退出。等待别的卡最多 60 秒 | [README](../aklr/plugins/sglang/monokernels/README.md) 第 3 节 |
 | `vllm/custom_ops` | 子类只继承被接管的那个类。重写的方法里只调用 `dispatcher`，不加别的代码 | [README](../aklr/plugins/vllm/custom_ops/README.md) 第 3 节 |
 | `vllm/pluggable_layers` | 同上 | [README](../aklr/plugins/vllm/pluggable_layers/README.md) 第 3 节 |
 | `vllm/models` | 构造函数照抄 vLLM 的，只改创建 AKLR 模块的那几处 | [README](../aklr/plugins/vllm/models/README.md) 第 3 节。GLM-5.3 整步推理的见 [mono 的 README](../aklr/plugins/vllm/models/glm53/mono/README.md) 第 3 节 |

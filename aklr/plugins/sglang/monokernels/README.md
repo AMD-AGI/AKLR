@@ -4,7 +4,7 @@
 
 `monokernels/` 接管一个模型的整步推理。
 
-SGLang 自己计算一层时，要依次启动很多个 kernel，中间还有跨卡的 all-reduce。这里把模型的一个块，连同它的跨卡通信，放进每张卡的一次 kernel 启动里。块是指模型的 forward 里一个完整的、有名字的单位，例如 token embedding、一层。
+SGLang 自己计算一层时，要依次启动很多个 kernel，中间还有跨卡的 all-reduce。这里把模型的一个块，连同它的跨卡通信，放进每张卡的一次 kernel 启动里。块是指模型的 forward 里一个完整的、有名字的单位，例如 token embedding、一层。一层太大时可以分成几块，合起来仍然是完整的一层。
 
 它使用 SGLang 自带的 mono-kernel 入口，不修改 SGLang 的代码。这个目录下，一个子目录是一个模型。模型接管哪些 step、要求哪些启动参数，写在它的 `spec.py` 里。
 
@@ -27,7 +27,7 @@ monokernel aklr_glm53 on gfx950 runs target_verify steps of batch size [1, 2, 3,
 草稿模型是推测解码里提出候选 token 的模型。它接管了哪些 step，要看 AKLR 自己打印的这一行，需要加上 `AKLR_LOG_LEVEL=INFO`：
 
 ```
-[aklr] GLM-5.3's draft model: draft extend steps, and draft decode steps that carry a top-k, of up to 16 rows run AKLR's kernels of its layer's input, of its layer and of its output layer; any other step runs sglang's own forward
+[aklr] GLM-5.3's draft model: draft extend steps, and draft decode steps that carry a top-k, of up to 16 rows run AKLR's kernels of its layer's input and of its layer; any other step runs sglang's own forward
 ```
 
 SGLang 也会为草稿模型打印一行 `monokernel aklr_glm53_nextn ... runs target_verify steps ...`。那一行是按主模型的 step 写的，不代表草稿模型。
@@ -66,12 +66,13 @@ monokernels/
     │   ├── traces/      评测用的 trace
     │   ├── impls/gfx950/<编号>.json                   kernel
     │   └── results/gfx950/MI355X/<编号>.results.json  结果文件
-    ├── head/            输出层
     ├── nextn_entry/     草稿模型那一层的输入
     └── layers/          三种层
 ```
 
-一个目录里可以放一种块，也可以放几种，怎么分由开发者决定。新增模型时，以 `glm53/` 为模板。
+模型目录里只能有 `__init__.py`、`spec.py`、`draft.py`、`check.py` 这几个文件，和一个个块的目录。`draft.py` 在接管草稿模型时才需要。块的目录直接放在模型目录下，都有 `operator.py`。这样每个 kernel 都属于一个算子，都经过评测。lint 会检查（`scripts/lint/check_plugin_layout.py`）。
+
+一个块的目录里可以放一种块，也可以放几种，怎么分由开发者决定。新增模型时，以 `glm53/` 为模板。
 
 ### 2.2 新增一个模型
 
@@ -86,7 +87,7 @@ sgl_monokernel(
     package=__name__,
     architecture="GlmMoeDsaForCausalLM",  # HF 的 architecture
     model_type="glm_moe_dsa",             # HF 的 model_type，必须写
-    version="==1.0.0",                    # 对照的 SGLang 版本，只写一个
+    version="==1.0.0",                    # 对照过的 SGLang 版本，见第 3 节规则 6
 )
 ```
 
@@ -122,12 +123,12 @@ SPEC = MonoSpec(
 |---|---|
 | `devices` | 在每种架构上接管哪些行数，支持哪些 TP 大小 |
 | `config_disable_reasons` | 一个函数，返回在这组启动参数下不能使用的原因。返回值里必须包含 `conflict_reasons(hf_config)` 的结果 |
-| `model_disable_reasons` | 一个函数，返回模型加载之后不能使用的原因。例如 logits 的算法与 kernel 的不同 |
+| `model_disable_reasons` | 一个函数，返回模型加载之后不能使用的原因。例如某个权重的类型不是 kernel 读的那一种 |
 | `build` | 一个函数，返回 `MonoRunner`。对照开关打开时（`is_checking()` 为真），返回 `CheckedMonoRunner` |
 
 `MonoRunner.forward` 照着 SGLang 这个模型的 forward 来写。它的参数是 `plan` 加上原来 forward 的参数。只保留实际会走到的分支，去掉的分支用断言守住。
 
-草稿模型的 `DraftMonoRunner` 同样照着草稿模型的 forward 来写。它在构造时包住 `model.forward`，见 `glm53/draft.py`。
+草稿模型的 `DraftMonoRunner` 同样照着草稿模型的 forward 来写。NextN 的在构造时包住 `model.forward`，DSpark 的不用，见 4.1。
 
 **第 3 步：写 `check.py`。** `CheckedMonoRunner` 继承 `MonoRunner`，把调用 kernel 的地方换成：先由 SGLang 计算，再由 kernel 计算一遍，然后对比两个结果。
 
@@ -207,7 +208,7 @@ call = {"input_ids": input_ids, "embed_weight": self._embed_weight}
 hidden_states = self._embed_kernel(**call)(**call)
 ```
 
-`choose_kernels` 返回一个函数。把一次调用的输入传给它，它返回这次调用使用的 kernel。
+`choose_kernels` 只选评测合格的 kernel，确认各张卡选的相同，并且各运行一次，完成编译。缺少 kernel 时它报错，服务启动失败。它返回一个函数：把一次调用的输入传给这个函数，得到这次调用使用的 kernel。
 
 新的块支持的行数比 `spec.py` 的 `SERVED_ROWS` 少时，把 `SERVED_ROWS` 改小。
 
@@ -229,27 +230,38 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 **第 6 步：在真实的服务里验证。**
 
 1. 打开对照开关（见 4.2），确认这个块的每一行都有数值，并且不比其他的块低很多。
-2. 加上和不加 `--enable-amd-monokernel` 各启动一次服务，比较整体的速度和准确率。
+2. 启动三次服务，比较整体的速度和准确率，三个结果一起报告：
+   - 不加 `--enable-amd-monokernel`。
+   - 加 `--enable-amd-monokernel`，只加载 sgl-amd-mono，不安装 AKLR。sgl-amd-mono 没有这个模型时跳过这一次。
+   - 加 `--enable-amd-monokernel`，只加载 AKLR（`SGLANG_PLUGINS=aklr`）。
+
+   AKLR 的 mono 有没有用，要和前两次里快的那一次比。算子的 Baseline 不变，仍然调用 SGLang 自己的函数。
 3. `python3 -m pytest tests/plugins/sglang/` 和 `pre-commit run --all-files` 都通过。
 
 ## 3 规则
 
-1. 只使用 mono-kernel 入口。不修改 SGLang 和 aiter 的函数、对象、环境变量。例外只有两处，做法与 sgl-amd-mono 相同：
-   - 替换 logits processor 的 `_get_logits`。原因是 SGLang 的 forward 在 logits processor 内部计算 logits，没有参数可以把 kernel 的结果传进去。
-   - 包住草稿模型的 `forward`。原因是 SGLang 的入口不把草稿模型的 step 交给 spec。
+1. 这个目录里的代码只使用 mono-kernel 入口，不在这里替换 SGLang 和 aiter 的函数、对象，也不改它们的环境变量。例外只有一处，做法与 sgl-amd-mono 相同：包住 NextN 草稿模型的 `forward`，因为 SGLang 的入口不交出它的 step。它只在 AKLR 接管的 step 里起作用，其他的 step 调用原来的 forward。
 
-   这两处都只在 AKLR 接管的 step 里起作用，其他的 step 调用原来的函数。
+   这条只管 `monokernels/`。模型 forward 之外的东西要接管时，放到别的模块，按那里的规则做，可以和 mono 同时生效：`sglang.kernels.ops` 下的函数放到 `kernels/`，`sglang.srt.layers` 下的类放到 `layers/`，模型里的一块计算放到 `models/`。都不是时，先和 code owner 讨论。
+
+   logits 由 SGLang 的 logits processor 计算，不做成块：SGLang 的 forward 在 logits processor 内部计算 logits，没有参数可以把 kernel 的结果传进去。要接管它，用 `layers/`。
 2. SGLang 的张量（权重、KV cache、页表等）原样传给算子。不为了方便 kernel 而改变它们的布局或精度。
 3. AKLR 的块之间传递的量是例外。它的形式可以与 SGLang 的不同，但必须是同一个量，并且要在算子的说明里写清楚。例如 SGLang 的层之间传递“这一层的输出”和“residual”两部分，`glm53` 的层之间传递的是两者之和。
-4. 缺少 kernel 时报错，不退回 SGLang 自己的代码。kernel 只在启动时选一次。`SPEC` 只声明每种块都支持的行数。
-5. 层要么全部使用 kernel，要么全部不使用。混用时，每个交界处都要多运行一个 kernel 来做转换。只写好一部分层时，用评测和对照开关来验证，不接进服务。
-6. `MonoRunner.forward` 对照的是 SGLang 的一个确切的版本。声明里的 `version` 写成 `==x.y.z`，不写范围。
+4. 缺少 kernel 时报错，不退回 SGLang 自己的代码。kernel 只在启动时选一次，只通过 `choose_kernels` 来选。模型不自己读环境变量。`SPEC` 只声明每种块都支持的行数。
+5. 一层要么整层使用 AKLR 的 kernel，要么整层由 SGLang 计算，不能只接管一层里的一部分。层之间传递的量与 SGLang 的不同时（规则 3），所有的层都要使用 kernel，否则每个交界处都要多运行一个 kernel 来做转换。只写好一部分时，用评测和对照开关来验证，不接进服务。
+6. `MonoRunner.forward` 对照的是 SGLang 的确切版本。声明里的 `version` 写成 `==x.y.z`。同一份代码对照过几个版本时，写成 `>=x.y.z,<=x.y.w`，范围里的每个正式版都要对照过。不写没有上限的范围。
 7. 声明里必须写 `model_type`。这样别的 plugin 登记的 spec 不会与 AKLR 的互相覆盖。
 8. 多卡的 kernel 等待别的卡的数据，最多等 60 秒。超时后让进程报错退出，不带着没等到的数据继续计算。
 9. kernel 的源码不 import `aklr`、`aiter`、`sglang`、`vllm`。要使用它们的辅助代码时，把文件复制进 kernel 的源码，并保留文件头和许可证。
 10. `tests/plugins/sglang/` 只测框架的部分：声明、登记、`choose_kernels`，用假的算子和假的 kernel。真实的 kernel 由评测检查。
+11. 模型的 `__init__.py` 里只有声明，没有别的代码。不管启动的是哪个模型，SGLang 都会加载这个文件。
 
-第 4 条在服务启动时检查，第 7 条不写会直接报错，第 9 条由评测的 `static_check` 检查。其余的程序查不了，要人工对照。
+哪些由程序检查：
+
+- 第 1、4、11 条由 lint 检查（`scripts/lint/check_plugin_sources.py`）。`baseline.py` 和 `initializer.py` 不检查，因为它们要运行 SGLang 自己的代码。
+- 缺少 kernel（第 4 条），服务启动时报错。没有写 `model_type`（第 7 条），加载 plugin 时报错。
+- 第 9 条由评测的 `static_check` 检查。
+- 其余的程序查不了，要人工对照。
 
 ## 4 工作方式
 
@@ -266,9 +278,12 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 
 1. SGLang 把属于 AKLR 的 step 交给 `MonoRunner.forward`。
 2. `MonoRunner.forward` 是照着 SGLang 这个模型的 forward 写的。它按同样的顺序，一个块一个块地调用 kernel。
-3. 没有做成块的部分，例如最后的 norm，调用 SGLang 自己的代码。
+3. 没有做成块的部分，例如最后的 norm 和 logits processor，调用 SGLang 自己的代码。
 
-草稿模型是 SGLang 另外加载的一个模型，有自己的 `SPEC`。SGLang 的入口只把主模型的 step 交给 spec，不交草稿模型的 step。所以草稿模型的 `SPEC.build` 自己包住它的 forward：行数在支持范围内的草稿 step 使用 kernel，其他的 step 调用原来的 forward。
+草稿模型是 SGLang 另外加载的一个模型，有自己的 `SPEC`。它的 step 怎么接管，要看是哪一种：
+
+- **NextN**：SGLang 的入口不交出它的 step，所以它的 `SPEC.build` 自己包住草稿模型的 forward：行数在支持范围内的 step 使用 kernel，其他的 step 调用原来的 forward。例子见 `glm53/draft.py`。
+- **DSpark**：SGLang 把它的 step 当作 verify step 交给 spec，不用包。每个请求的行数由 `SPEC` 的 `tokens_per_request` 给出。例子见 `deepseek_v41_flash/draft.py`。
 
 ### 4.2 对照开关
 
@@ -291,7 +306,6 @@ AKLR_PLUGIN_SGLANG_MONO_CHECK=1 sglang serve <原来的参数> --enable-amd-mono
    3 moe_layer          43.2 (42.2)       37.0 (35.1)       -                 -
    4 moe_layer          33.5 (28.9)       33.0 (30.0)       -                 -
   ...
-     head               92.2 (89.1)
 ```
 
 草稿模型的 step 另外各有一段：
@@ -301,7 +315,6 @@ AKLR_PLUGIN_SGLANG_MONO_CHECK: draft model, DRAFT_EXTEND_V2 step 3 of 16 rows, A
                         out dB (worst)    KV dB (worst)     index dB (worst)  top-k same
      nextn_entry        88.2 (82.9)
      moe_index_layer    21.0 (17.9)       36.6 (34.0)       same              100.0%
-     head               91.4 (87.3)
 ```
 
 草稿模型只有一层。这一行的名字，是它在这一步里相当于主模型的哪种层：draft extend 步是 `moe_index_layer`，draft decode 步是 `moe_layer`。
@@ -312,7 +325,7 @@ AKLR_PLUGIN_SGLANG_MONO_CHECK: draft model, DRAFT_EXTEND_V2 step 3 of 16 rows, A
 
 ### 4.3 更换 SGLang 的版本
 
-一个模型只支持 SGLang 的一个版本。版本写在两处：模型声明的 `version`，以及每个算子的 `requires`。
+一个模型只支持对照过的 SGLang 版本。版本写在两处：模型声明的 `version`，以及每个算子的 `requires`。
 
 更换版本时：
 

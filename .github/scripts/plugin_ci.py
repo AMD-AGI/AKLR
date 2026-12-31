@@ -45,7 +45,9 @@ PLUGINS = {
     plugin.name: plugin
     for plugin in (
         Plugin(name="aiter", image="aiter_image", stack=("aiter", "aiter_image"), ships=("aiter",)),
-        Plugin(name="sglang", image="sglang_image", stack=("sglang_image",), ships=("sglang", "aiter")),
+        Plugin(
+            name="sglang", image="sglang_image", stack=("aiter", "sglang_image"), ships=("sglang", "aiter")
+        ),
         Plugin(name="vllm", image="vllm_image", stack=("vllm_image",), ships=("vllm", "aiter")),
     )
 }

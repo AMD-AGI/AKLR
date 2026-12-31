@@ -1,0 +1,149 @@
+{
+  "description": "The target's pick in a verify step of DSpark with DeepSeek-V4.1-Flash, 1 to 8 requests of 6 tokens each. The shape is read off sglang 1.0.0's code (the logits of every rank, gathered) and the config; fp32 is what the argmax of a served step of 1 request was traced on (MI355X, TP4)",
+  "workloads": [
+    {
+      "operator": "sglang.argmax@1",
+      "axes": {
+        "rows": {
+          "fixed": 6
+        },
+        "vocab": {
+          "fixed": 129280
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.argmax@1",
+      "axes": {
+        "rows": {
+          "fixed": 12
+        },
+        "vocab": {
+          "fixed": 129280
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.argmax@1",
+      "axes": {
+        "rows": {
+          "fixed": 18
+        },
+        "vocab": {
+          "fixed": 129280
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.argmax@1",
+      "axes": {
+        "rows": {
+          "fixed": 24
+        },
+        "vocab": {
+          "fixed": 129280
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.argmax@1",
+      "axes": {
+        "rows": {
+          "fixed": 30
+        },
+        "vocab": {
+          "fixed": 129280
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.argmax@1",
+      "axes": {
+        "rows": {
+          "fixed": 36
+        },
+        "vocab": {
+          "fixed": 129280
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.argmax@1",
+      "axes": {
+        "rows": {
+          "fixed": 42
+        },
+        "vocab": {
+          "fixed": 129280
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.argmax@1",
+      "axes": {
+        "rows": {
+          "fixed": 48
+        },
+        "vocab": {
+          "fixed": 129280
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      }
+    }
+  ]
+}

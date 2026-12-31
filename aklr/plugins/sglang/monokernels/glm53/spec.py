@@ -3,10 +3,9 @@
 
 """GLM-5.3's mono kernel: sglang hands it the model's verify steps of up to 16 rows (SERVED_ROWS), and it
 runs each as sglang's own forward does, part by part: the token embedding and the layers in turn, each
-computed by AKLR's kernel for it, then the final norm, which is sglang's own, and the logits, by AKLR's
-kernel of the output layer; sglang's logits processor makes the step's output of them. A step it took is
-never left to sglang's own embedding, layers or output layer: where a kernel is missing or cannot run, the
-server stops with an error that tells why, most when it starts. With the check switch on
+computed by AKLR's kernel for it, then the final norm and the logits processor, which are sglang's own. A
+step it took is never left to sglang's own embedding or layers: where a kernel is missing or cannot run,
+the server stops with an error that tells why, most when it starts. With the check switch on
 (AKLR_PLUGIN_SGLANG_MONO_CHECK=1) the steps are run by check.py's CheckedMonoRunner instead.
 """
 
@@ -32,7 +31,6 @@ from aklr.core.operator import DistOperator, Tensor
 from aklr.plugins.sglang.monokernels import conflict_reasons
 from aklr.plugins.sglang.monokernels.choose import choose_kernels, evaluated_sizes, is_checking
 from aklr.plugins.sglang.monokernels.glm53.embed.operator import Glm53Embed
-from aklr.plugins.sglang.monokernels.glm53.head.operator import Glm53Head
 from aklr.plugins.sglang.monokernels.glm53.layers.operator import (
     Glm53DenseIndexLayer,
     Glm53MoeIndexLayer,
@@ -55,11 +53,10 @@ LAYER_OPERATORS: dict[str, type[DistOperator]] = {
     "moe_index_layer": Glm53MoeIndexLayer,
     "moe_layer": Glm53MoeLayer,
 }
-ROTARY_TABLES = ("cos_cache", "sin_cache", "index_cos", "index_sin")  # the rotary tables, a position a row
 STAND_IN_SIZE = 1024  # a stand-in's size where no kernel was evaluated at one: no less than a step's rows
 # What sglang sizes by its server, the layers' kernels read by address. Their limits on it:
 MAX_KV_CACHE_BYTES = 2**31  # a layer's KV cache: an entry is read at an offset of bytes, a signed 32-bit one
-MAX_INDEX_KEYS = 1 << 21  # the keys a page table lists, 64 a page: the room for a row's scores (entry.py)
+MAX_INDEX_KEYS = 1 << 21  # the keys a page table lists, 64 a page: the room for a row's scores (layer.py)
 
 
 # ---- The inputs of a layer's kernel: draft.py prepares its layer's with these too ----
@@ -71,6 +68,16 @@ def layer_kind(layer: Any) -> str:
         assert layer.is_layer_sparse, "a dense layer that shares the top-k has no kind here"
         return "moe_layer"
     return "moe_index_layer" if layer.is_layer_sparse else "dense_index_layer"
+
+
+def _marked_as_now(weight: torch.Tensor) -> torch.Tensor:
+    """The weight's memory by a tensor of our own, with the marks the weight has now. sglang compiles a part
+    of its indexer with torch.compile, which marks the weights at its first use, a long prompt's prefill;
+    a kernel is picked by the marks of its call's tensors, and none was for a call with that one.
+    """
+    own = weight.detach()
+    own.__dict__.update(weight.__dict__)
+    return own
 
 
 def layer_weights(layer: Any, kind: str) -> dict[str, Any]:
@@ -96,7 +103,7 @@ def layer_weights(layer: Any, kind: str) -> dict[str, Any]:
     }
     if kind != "moe_layer":
         indexer = attn.indexer
-        inputs |= {
+        index_weights = {
             "wq_b_weight": indexer.wq_b.weight,
             "wq_b_scale": indexer.wq_b.weight_scale_inv,
             "wk_weight": indexer.wk.weight,
@@ -105,14 +112,8 @@ def layer_weights(layer: Any, kind: str) -> dict[str, Any]:
             "k_norm_weight": indexer.k_norm.weight,
             "k_norm_bias": indexer.k_norm.bias,
         }
+        inputs |= {name: _marked_as_now(weight) for name, weight in index_weights.items()}
     if kind == "dense_index_layer":
-        from sglang.kernels.ops.attention.dsa.fp8_fused_writer_hip import prepare_aiter_rope_caches
-
-        # the tables as sglang's index writer takes them (Indexer._aiter_fused_fp8_rope_caches): views
-        rotary, table = attn.indexer.rotary_emb, inputs["cos_cache"]
-        inputs["index_cos"], inputs["index_sin"] = prepare_aiter_rope_caches(
-            rotary.cos_cache, rotary.sin_cache, device=table.device, dtype=table.dtype
-        )
         inputs |= {
             "gate_up_weight": mlp.gate_up_proj.weight,
             "gate_up_scale": mlp.gate_up_proj.weight_scale_inv,
@@ -160,7 +161,7 @@ def stand_in_calls(
             "out_cache_loc": row,
             "seq_lens": (row + 1).int(),
             "topk_indices": torch.where(slot <= row[:, None], slot, -1).int(),
-            **{name: table[: shape(name)[0]] for name, table in own.items() if name in ROTARY_TABLES},
+            **{name: own[name][: shape(name)[0]] for name in ("cos_cache", "sin_cache")},
         }
         call = own | caches | call
         calls[f"{rows} rows"] = {name: call[name] if name in call else zeros(name, rows) for name in inputs}
@@ -188,8 +189,7 @@ def index_inputs(forward_batch: Any) -> dict[str, Any]:
     if pages * 64 > MAX_INDEX_KEYS:
         raise RuntimeError(
             f"AKLR's kernels of GLM-5.3's indexer layers have room for the scores of {MAX_INDEX_KEYS} keys,"
-            " and"
-            f" this server's page table lists {pages * 64}: serve a shorter context"
+            f" and this server's page table lists {pages * 64}: serve a shorter context"
         )
     return index
 
@@ -211,9 +211,8 @@ def layer_call(
     if call["kv_cache"].nbytes > MAX_KV_CACHE_BYTES:
         raise RuntimeError(
             "AKLR's kernels of GLM-5.3's layers read a layer's KV cache of up to"
-            f" {MAX_KV_CACHE_BYTES / 2**30:g}"
-            f" GiB, and this server's is {call['kv_cache'].nbytes / 2**30:.2f} GiB: serve fewer"
-            " tokens (--max-total-tokens)"
+            f" {MAX_KV_CACHE_BYTES / 2**30:g} GiB, and this server's is"
+            f" {call['kv_cache'].nbytes / 2**30:.2f} GiB: serve fewer tokens (--max-total-tokens)"
         )
     if index is not None:
         call |= index | {"index_k_cache": pool.get_index_k_with_scale_buffer(layer)}
@@ -225,7 +224,7 @@ def layer_call(
 
 class MonoRunner:
     """What sglang runs a step it routes here with: the step of DeepseekV2ForCausalLM.forward and of the
-    DeepseekV2Model.forward it calls, as sglang 1.0.0 has them (a test tells when they change), without
+    DeepseekV2Model.forward it calls, as sglang 1.0.0, the one version declared, has them, without
     the branches no server of this spec takes:
     - pipeline parallelism, two-batch overlap, context parallelism (a gather of the top-k), EAGLE3's
       hidden states, EPLB: not among SPEC.features, so sglang refuses to start with any;
@@ -235,15 +234,10 @@ class MonoRunner:
     - llama_4_scaling and the allocator of the experts' GEMM outputs: not this model's.
     The asserts are of these.
 
-    The embedding, each layer and the output layer are computed by the kernel picked for them when this is
-    built: a kind of layer's on a stand-in call of its first layer, as its layers' calls are alike but for
-    their weights. A layer's kernel takes the whole stream and gives it whole, the residual added, as
-    sglang's own layers do not.
-
-    sglang's forward ends in its logits processor, which computes the logits itself and has no parameter
-    for logits computed already. So, as sgl-amd-mono does, the processor's _get_logits is replaced when
-    this is built: in a step run here it gives the kernel's logits, in any other sglang's own. It is the
-    one method of sglang's this changes.
+    The embedding and each layer are computed by the kernel picked for them when this is built: a kind of
+    layer's on a stand-in call of its first layer, as its layers' calls are alike but for their weights.
+    A layer's kernel takes the whole stream and gives it whole, the residual added, as sglang's own
+    layers do not.
     """
 
     def __init__(self, model: Any, widths: tuple[int, ...]) -> None:
@@ -273,20 +267,6 @@ class MonoRunner:
             )
             for of in dict.fromkeys(self._layer_kinds)
         }
-        normed = {
-            f"{rows} rows": torch.zeros(
-                rows, self._embed_weight.shape[1], dtype=torch.bfloat16, device=self._embed_weight.device
-            )
-            for rows in widths
-        }
-        self._head_kernel = choose_kernels(
-            Glm53Head, {name: self._head_call(of) for name, of in normed.items()}
-        )
-        # the step being run: the final norm's rows and the kernel's logits of them
-        self._step_logits: tuple[Any, Any] | None = None
-        processor = model.logits_processor
-        self._sglang_get_logits = processor._get_logits
-        processor._get_logits = self._get_logits
 
     def _embed_call(self, input_ids: torch.Tensor) -> dict[str, Any]:
         return {"input_ids": input_ids, "embed_weight": self._embed_weight}
@@ -294,40 +274,6 @@ class MonoRunner:
     def _embed(self, input_ids: torch.Tensor) -> Any:
         call = self._embed_call(input_ids)
         return self._embed_kernel(**call)(**call)
-
-    def _head_call(self, hidden_states: torch.Tensor) -> dict[str, Any]:
-        return {"hidden_states": hidden_states, "lm_head_weight": self._model.lm_head.weight}
-
-    def _get_logits(
-        self, hidden_states: Any, lm_head: Any, logits_metadata: Any, *rest: Any, **named: Any
-    ) -> Any:
-        """In place of the logits processor's _get_logits: the kernel's logits of the final norm's rows in a
-        step run here, sglang's own in any other.
-        """
-        if self._step_logits is None:
-            return self._sglang_get_logits(hidden_states, lm_head, logits_metadata, *rest, **named)
-        normed, logits = self._step_logits
-        if hidden_states is not normed:
-            raise RuntimeError(
-                "AKLR's kernel of GLM-5.3's output layer computed the logits of a step's final norm, and"
-                " sglang's logits processor asks for the logits of other hidden states in that step"
-            )
-        return logits
-
-    def _processor_output(self, input_ids: torch.Tensor, hidden_states: Any, forward_batch: Any) -> Any:
-        """A step's output, of the final norm's rows: the logits processor's, as the model's forward ends,
-        its logits the kernel's (_get_logits).
-        """
-        processor = self._model.logits_processor
-        # set after the model is loaded: either would have the processor leave _get_logits out, or ask it
-        # for one rank's logits
-        assert not processor.sharded_verify and not processor.defer_verify_gather
-        call = self._head_call(hidden_states)
-        self._step_logits = (hidden_states, self._head_kernel(**call)(**call))
-        try:
-            return processor(input_ids, hidden_states, self._model.lm_head, forward_batch, None)
-        finally:
-            self._step_logits = None
 
     def _layer_calls(self, positions: torch.Tensor, forward_batch: Any) -> list[dict[str, Any]]:
         """Each layer's call of its kernel in a step, but for the stream and the top-k, which the layers
@@ -381,7 +327,7 @@ class MonoRunner:
             hidden_states = self._embed(input_ids) if input_embeds is None else input_embeds
             hidden_states = self._run_layers(positions, hidden_states, forward_batch)
             hidden_states = residual_batch.final_norm(hidden_states, forward_batch, model.model.norm)
-        return self._processor_output(input_ids, hidden_states, forward_batch)
+        return model.logits_processor(input_ids, hidden_states, model.lm_head, forward_batch, None)
 
 
 # ---- What sglang reads when a server starts ----
@@ -403,8 +349,8 @@ def config_disable_reasons(cfg: Any, hf_config: Any) -> list[str]:
     if cfg.speculative_algorithm is None:
         reasons.append(
             "AKLR's kernels of GLM-5.3's layers run verify steps alone, the steps they were compared with"
-            " sglang's layers in, and a server without speculative decoding (--speculative-algorithm)"
-            " has none"
+            " sglang's layers in, and a server without speculative decoding (--speculative-algorithm) has"
+            " none"
         )
     if cfg.expert_distribution_recorder_mode is not None:
         reasons.append(
@@ -414,39 +360,23 @@ def config_disable_reasons(cfg: Any, hf_config: Any) -> list[str]:
     return reasons
 
 
-def output_layer_disable_reasons(model: Any) -> list[str]:
-    """Why the kernel of the output layer cannot compute the logits of the model as sglang loaded it, the
-    target or its draft model. The kernel gives what the logits processor's _get_logits does where it
-    multiplies by the LM head in bf16, gathers the ranks' logits over the TP group and widens them to fp32,
-    and nothing else.
-    """
-    processor = model.logits_processor
-    reasons = []
-    gathers = processor.do_tensor_parallel_all_gather and not processor.do_tensor_parallel_all_gather_dp_attn
-    if not gathers or processor.use_attn_tp_group:
-        reasons.append(
-            "AKLR's kernel of GLM-5.3's output layer gathers the logits over the TP group, as sglang's logits"
-            " processor does without DP attention or a DP LM head"
-        )
-    if processor.use_fp32_lm_head or processor.use_fp32_lm_head_output:
-        reasons.append("AKLR's kernel of GLM-5.3's output layer multiplies by the LM head in bf16, not fp32")
-    reasons += [
-        f"AKLR's kernel of GLM-5.3's output layer does not apply the logits processor's {name}"
-        for name in ("logit_scale", "final_logit_softcapping")
-        if getattr(processor, name)
-    ]
-    return reasons
-
-
 def model_disable_reasons(model: Any, hf_config: Any, copies: dict) -> list[str]:
     """Why AKLR's kernels cannot run the steps of the model as sglang loaded it: sglang then refuses to
     start, telling this.
     """
-    return output_layer_disable_reasons(model)
+    # the one way of sglang's to store an index key without the Hadamard transform
+    indexers = (layer.self_attn.indexer for layer in model.model.layers)
+    if any(indexer is not None and indexer.use_aiter_fused_fp8_writer for indexer in indexers):
+        return [
+            "sglang's fused DSA indexer is off, and without it the index's keys are kept in another form than"
+            " AKLR's kernels of GLM-5.3's layers read and write: start the server without"
+            " --no-enable-dsa-fused-indexer, on an aiter that has its C++ headers"
+        ]
+    return []
 
 
-# the most a kernel may be from sglang's own, which sums in another order; the worst layer served was 0.18
-NUMERICS = Numerics(kind=NumericsKind.TOLERANCE, bounds={"layer.out.rel": 0.25, "head.logits.rel": 0.01})
+# the most a kernel may be from sglang's own, which sums in another order; the worst layer served was 0.195
+NUMERICS = Numerics(kind=NumericsKind.TOLERANCE, bounds={"layer.out.rel": 0.25})
 
 SPEC = MonoSpec(
     name="aklr_glm53",

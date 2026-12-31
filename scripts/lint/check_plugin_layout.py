@@ -38,6 +38,7 @@ DEVICES = "aklr/core/platform/device.py"  # where Arch, Machine and each machine
 DECLARING = "operator.py"
 DATA = ("impls", "results", "traces", "workloads")  # the directories of an operator's
 RECORDS = (".json", ".jsonl")  # what traces and workloads hold
+MODEL_FILES = ("__init__.py", "spec.py", "draft.py", "check.py")  # blocks_alone: a model's own files
 KERNEL_FILE = re.compile(r"([0-9a-f]{8})\.json")
 RESULTS_FILE = re.compile(r"([0-9a-f]{8})\.results\.json")
 
@@ -77,7 +78,7 @@ MODULES = {
     f"{PLUGINS}/sglang/layers": Module(unit="operator", declares_in="layer.py", declares_with="sgl_layer"),
     f"{PLUGINS}/sglang/models": Module(unit="model", declares_in="model.py", declares_with="sgl_model"),
     f"{PLUGINS}/sglang/monokernels": Module(
-        unit="model", declares_in="__init__.py", declares_with="sgl_monokernel"
+        unit="model", declares_in="__init__.py", declares_with="sgl_monokernel", layout="blocks_alone"
     ),
     f"{PLUGINS}/vllm/custom_ops": Module(
         unit="operator", declares_in="custom_op.py", declares_with="vllm_custom_op"
@@ -230,6 +231,28 @@ def _one_level(
     return found
 
 
+def _blocks_alone(
+    module: str, files: list[Parts], operators: set[Parts], read: Callable[[str], str]
+) -> list[str]:
+    """Rule 2, a module whose models are cut into blocks: the default, and a model's directory holds
+    MODEL_FILES and its blocks, each an operator's directory, and nothing else. So a kernel is always a
+    block's, and is evaluated.
+    """
+    found = _one_level(module, files, operators, read)
+    for model, name, *below in files:
+        if below and (model, name) not in operators:
+            found.append(
+                f"{_path(module, model, name)}/: a directory of a model is a block's: it has no {DECLARING}:"
+                f" see {module}/README.md"
+            )
+        elif not below and name not in MODEL_FILES:
+            found.append(
+                f"{_path(module, model, name)}: a model's directory holds {', '.join(MODEL_FILES)} and its"
+                f" blocks' directories alone: see {module}/README.md"
+            )
+    return list(dict.fromkeys(found))
+
+
 def _declares(read: Callable[[str], str], file: str, name: str) -> bool:
     try:
         return bool(declarations(ast.parse(read(file)), name))
@@ -294,7 +317,7 @@ def _misdeclared(module: str, operator: Parts, read: Callable[[str], str]) -> li
     return found
 
 
-LAYOUTS = {"one_level": _one_level, "by_source_file": _by_source_file}
+LAYOUTS = {"one_level": _one_level, "blocks_alone": _blocks_alone, "by_source_file": _by_source_file}
 
 
 def _operator_directory(module: str, files: list[Parts], operators: set[Parts]) -> list[str]:

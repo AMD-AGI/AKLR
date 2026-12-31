@@ -20,6 +20,7 @@
 | `sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode.commit_gdn_replayssm_circular` | | `sglang.commit_gdn_replayssm_circular@1` | `kernels/attention/linear/gdn_replayssm_spec_decode/` |
 | `sglang.kernels.ops.gemm.mxfp8_amd_gfx95.dot_scaled_mxfp8_blockscaled_linear` | MiniMax-M3 | `sglang.dot_scaled_mxfp8_blockscaled_linear@1` | `kernels/gemm/mxfp8_amd_gfx95/` |
 | `sglang.kernels.ops.moe.mxfp8_moe_amd_gfx95.fused_moe_mxfp8_native` | MiniMax-M3 | `sglang.fused_moe_mxfp8_native@1` | `kernels/moe/mxfp8_moe_amd_gfx95/` |
+| `sglang.kernels.ops.sampling.argmax` | DeepSeek-V4.1-Flash | `sglang.argmax@1` | `kernels/sampling/` |
 
 ## 2 `layers/`
 
@@ -91,6 +92,11 @@
 |---|---|---|
 | `GlmMoeDsaForCausalLM` | GLM-5.3 | `monokernels/glm53/` |
 | `GlmMoeDsaForCausalLMNextN` | GLM-5.3 的草稿模型 | `monokernels/glm53/` |
+| `KimiK3ForConditionalGeneration` | Kimi-K3 | `monokernels/kimi_k3/` |
+| `Qwen4ExpForConditionalGeneration` | Qwen3.8-Flash-Next | `monokernels/qwen38_flash_next/` |
+| `Qwen4ExpForCausalLMMTP` | Qwen3.8-Flash-Next 的草稿模型 | `monokernels/qwen38_flash_next/` |
+| `DeepseekV4ForCausalLM` | DeepSeek-V4.1-Flash | `monokernels/deepseek_v41_flash/` |
+| `DeepseekV4ForCausalLMDSpark` | DeepSeek-V4.1-Flash 的草稿模型 | `monokernels/deepseek_v41_flash/` |
 
 `monokernels/glm53/` 里已有的块：
 
@@ -98,5 +104,27 @@
 |---|---|---|
 | token embedding | `sglang.glm53_embed@1` | `monokernels/glm53/embed/` |
 | 层，三种 | `sglang.glm53_dense_index_layer@1`、`sglang.glm53_moe_index_layer@1`、`sglang.glm53_moe_layer@1` | `monokernels/glm53/layers/` |
-| 输出层 | `sglang.glm53_head@1` | `monokernels/glm53/head/` |
 | 草稿模型那一层的输入 | `sglang.glm53_nextn_entry@1` | `monokernels/glm53/nextn_entry/` |
+
+`monokernels/kimi_k3/` 里已有的块：
+
+| 块 | 算子 | 算子目录 |
+|---|---|---|
+| KDA 层的注意力，到 `o_proj` 的输入 | `sglang.kimi_k3_kda@1` | `monokernels/kimi_k3/kda/` |
+| MLA 层的注意力，到 `o_proj` 的输入 | `sglang.kimi_k3_mla@1` | `monokernels/kimi_k3/mla/` |
+| 一层里从 `o_proj` 的输入到这一层结束（MoE） | `sglang.kimi_k3_moe@1` | `monokernels/kimi_k3/moe/` |
+
+`monokernels/qwen38_flash_next/` 里已有的块：
+
+| 块 | 算子 | 算子目录 |
+|---|---|---|
+| 层，三种：GDN 层，自己选块的稀疏注意力层，用给定选择的稀疏注意力层（草稿模型用） | `sglang.qwen38_gdn_layer@1`、`sglang.qwen38_qsa_index_layer@1`、`sglang.qwen38_qsa_layer@1` | `monokernels/qwen38_flash_next/layers/` |
+
+`monokernels/deepseek_v41_flash/` 里已有的块：
+
+| 块 | 算子 | 算子目录 |
+|---|---|---|
+| 层，五种：只看窗口的（草稿模型的层也是），用前面的层选好的压缩 KV 的，在候选块里选的，两个 token 合成一条压缩 KV 并选的，写压缩 KV 并给出候选块的 | `sglang.deepseek_v41_window_layer@1`、`sglang.deepseek_v41_sparse_layer@1`、`sglang.deepseek_v41_index_layer@1`、`sglang.deepseek_v41_pair_source_layer@1`、`sglang.deepseek_v41_candidate_source_layer@1` | `monokernels/deepseek_v41_flash/layers/` |
+| token embedding，展开成 4 条流（草稿模型也用） | `sglang.deepseek_v41_embed@1` | `monokernels/deepseek_v41_flash/embed/` |
+| Engram，第 1、14 层之前，连同上一层输出的跨卡求和 | `sglang.deepseek_v41_engram@1` | `monokernels/deepseek_v41_flash/engram/` |
+| 最后一层之后的合并和 norm（草稿模型也用，没有 norm） | `sglang.deepseek_v41_final@1` | `monokernels/deepseek_v41_flash/final/` |

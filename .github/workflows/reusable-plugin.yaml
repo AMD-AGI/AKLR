@@ -87,9 +87,11 @@ jobs:
       # GitHub's HOME outlives the job
       - name: give the job a HOME of its own
         run: echo "HOME=$(mktemp -d)" >> "$GITHUB_ENV"
+      # SGLang 1.0.0's image has aiter 0.1.29, and AKLR needs 0.1.30 or newer.
+      # TODO: do not install it for sglang once sglang_image is a newer one that has aiter >= 0.1.30
       - name: install aiter
         uses: ./.github/actions/setup-aiter
-        if: inputs.plugin == 'aiter'
+        if: inputs.plugin == 'aiter' || inputs.plugin == 'sglang'
       - name: install the wheel
         run: python3 -m pip install --no-deps ci-wheel/*.whl  # keeps the image's versions
       # from /, as the checkout has an aklr too

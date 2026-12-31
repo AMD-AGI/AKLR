@@ -57,11 +57,10 @@ class Glm53LayerInitializer(Initializer):
     A request's q rows are at positions kv - q .. kv - 1, row t of them seeing kv - q + 1 + t keys, its own
     the last; each is written at its position's slot of the request's page table, whose entries past the
     context are sglang's padding, 0, and no two requests share a page. Of a layer with an indexer a step of
-    a multiple of four rows is a verify step, four rows a request: sglang's indexer scores those a request
-    at a time. A row of more than 2048 keys has its top-k chosen by score, another's is every key. A layer
-    handed its top-k (topk_indices) is handed what an indexer leaves: of a row of more than 2048 keys the
-    slots of 2048 of them in any order, of another every key's in order, then -1; its steps are of any
-    requests, a draft decode step's a row each.
+    a multiple of four rows is a verify step, four rows a request. A row of more than 2048 keys has its
+    top-k chosen by score, another's is every key. A layer handed its top-k (topk_indices) is handed what an
+    indexer leaves: of a row of more than 2048 keys the slots of 2048 of them in any order, of another every
+    key's in order, then -1; its steps are of any requests, a draft decode step's a row each.
 
     Weights are normal at fan_in ** -0.5, in E4M3 at each 128 x 128 block's amax / 448, as a checkpoint's
     are, their scales then drawn apart (GAIN_SPAN), and shuffled as sglang hands them to aiter; a cached KV
@@ -190,9 +189,6 @@ def _weights(n: dict[str, int], draws: _Draws, indexes: bool, has_experts: bool)
     weights["kv_cache"] = draws.normal(n["kv_slots"], 1, n["d_kv"], of=draws.shared).to(FP8)
     weights["cos_cache"] = angles.cos().to(torch.bfloat16).to(draws.device).view(-1, 1, 1, half)
     weights["sin_cache"] = angles.sin().to(torch.bfloat16).to(draws.device).view(-1, 1, 1, half)
-    # sglang's indexer reads the attention's tables, as [positions, 32]
-    weights["index_cos"] = weights["cos_cache"].view(-1, half)
-    weights["index_sin"] = weights["sin_cache"].view(-1, half)
     weights["input_norm_weight"] = draws.norm_weight(d_model)
     weights["q_a_norm_weight"] = draws.norm_weight(n["q_lora"])
     weights["kv_a_norm_weight"] = draws.norm_weight(n["kv_lora"])
@@ -200,8 +196,8 @@ def _weights(n: dict[str, int], draws: _Draws, indexes: bool, has_experts: bool)
         weights["weights_proj_weight"] = (draws.normal(n["index_heads"], d_model, of=draws.shared) * 0.02).to(
             torch.bfloat16
         )
-        weights["k_norm_weight"] = draws.norm_weight(n["d_index"], torch.float32)
-        weights["k_norm_bias"] = 0.1 * draws.normal(n["d_index"], of=draws.shared)
+        weights["k_norm_weight"] = draws.norm_weight(n["d_index"])
+        weights["k_norm_bias"] = (0.1 * draws.normal(n["d_index"], of=draws.shared)).to(torch.bfloat16)
     weights["post_norm_weight"] = draws.norm_weight(d_model)
     if has_experts:
         weights["router_weight"] = (draws.normal(n["routed"], d_model, of=draws.shared) * d_model**-0.5).to(

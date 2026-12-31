@@ -16,7 +16,7 @@ import torch
 import torch.distributed as dist
 
 from aklr.core.logger import logger
-from aklr.core.operator import DistOperator, FixedValue
+from aklr.core.operator import DistOperator, FixedValue, Operator
 from aklr.core.platform.device import arch
 from aklr.core.platform.env import env_flag
 from aklr.core.platform.versions import unsatisfied_requirements
@@ -34,7 +34,7 @@ def is_checking() -> bool:
     return env_flag(CHECK_ENV, default=False)
 
 
-def choose_kernels(operator: type[DistOperator], calls: Mapping[str, dict[str, Any]]) -> Callable[..., Any]:
+def choose_kernels(operator: type[Operator], calls: Mapping[str, dict[str, Any]]) -> Callable[..., Any]:
     """For a spec's build, which every rank runs at once: what tells a call of the operator, by its inputs'
     names, the function of its kernel, called by those names too. calls stand for the calls the steps the
     spec serves make, each its weights and tensors of a step's shapes, under a name an error tells it by,
@@ -78,8 +78,7 @@ def choose_kernels(operator: type[DistOperator], calls: Mapping[str, dict[str, A
             raise RuntimeError(
                 f"{text}. AKLR does not leave a step it took to sglang's own code. AKLR_LOG_LEVEL=INFO logs"
                 f" how the kernels were read; {CHECK_ENV}=1 starts the server on sglang's own code, to"
-                " compare"
-                " with it the kernels there are."
+                " compare with it the kernels there are."
             )
         logger.warning(text, rank=0)
 
@@ -87,7 +86,8 @@ def choose_kernels(operator: type[DistOperator], calls: Mapping[str, dict[str, A
         key = _fingerprint(operator, inputs)
         if key in runs or check:
             return runs.get(key)
-        names = ("ranks", *operator.definition.inputs)  # as a DistOperator's fingerprint has them
+        # as the fingerprint has them: a DistOperator's tells the ranks first
+        names = (*(("ranks",) if issubclass(operator, DistOperator) else ()), *operator.definition.inputs)
         unlike = [
             [
                 f"{name} is {now}, was {then}"
@@ -104,7 +104,7 @@ def choose_kernels(operator: type[DistOperator], calls: Mapping[str, dict[str, A
     return kernel_of
 
 
-def _missing_kernel_reason(operator: type[DistOperator], call: dict[str, Any]) -> str:
+def _missing_kernel_reason(operator: type[Operator], call: dict[str, Any]) -> str:
     """Why the runtime picks no kernel for the call, as far as the files it reads tell (read_table)."""
     unsatisfied = unsatisfied_requirements(operator.requires)
     if unsatisfied:
@@ -134,7 +134,7 @@ def _missing_kernel_reason(operator: type[DistOperator], call: dict[str, Any]) -
     return "; ".join(told) or f"there is no kernel of it in {directory / 'impls' / arch(device)}"
 
 
-def evaluated_sizes(operator: type[DistOperator], device: torch.device) -> dict[str, int]:
+def evaluated_sizes(operator: type[Operator], device: torch.device) -> dict[str, int]:
     """The axes the operator's kernels on the device were evaluated at one size of, and that size. A call
     that stands for a step's takes them for what sglang sizes by its server (a cache, a table), which the
     runtime picks a kernel by, though the kernel reads it whatever its size: the operator's fingerprint
@@ -148,5 +148,5 @@ def evaluated_sizes(operator: type[DistOperator], device: torch.device) -> dict[
     }
 
 
-def _fingerprint(operator: type[DistOperator], inputs: dict[str, Any]) -> tuple[Any, ...]:
+def _fingerprint(operator: type[Operator], inputs: dict[str, Any]) -> tuple[Any, ...]:
     return operator.fingerprint(operator.definition.bind((), inputs))

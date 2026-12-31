@@ -129,12 +129,21 @@ def qkv_a(c: dict[str, Any]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, 
     return x, rms_norm(q_a, c["q_a_norm_weight"]), rms_norm(latent, c["kv_a_norm_weight"]), k_pe
 
 
-def turns(
-    c: dict[str, Any], cos: str = "cos_cache", sin: str = "sin_cache"
-) -> tuple[torch.Tensor, torch.Tensor]:
+def turns(c: dict[str, Any]) -> tuple[torch.Tensor, torch.Tensor]:
     """(cos, sin), each [rows, 32]: the rotary tables' rows of the rows' positions."""
     positions = c["positions"].long()
-    return c[cos][positions].flatten(1).float(), c[sin][positions].flatten(1).float()
+    return c["cos_cache"][positions].flatten(1).float(), c["sin_cache"][positions].flatten(1).float()
+
+
+def index_form(v: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+    """Index keys or query heads [..., 128] as sglang compares them: the first 64 values turned, then the
+    orthonormal Hadamard transform of all of them in Sylvester order, each rounded to bf16.
+    """
+    v = torch.cat((bf16(rope(v[..., :ROPE_DIM], cos, sin)), v[..., ROPE_DIM:]), dim=-1)
+    for stride in (1, 2, 4, 8, 16, 32, 64):
+        a, b = v.unflatten(-1, (-1, 2, stride)).unbind(-2)
+        v = torch.stack((a + b, a - b), dim=-2).flatten(-3)
+    return bf16(v * INDEX_DIM**-0.5)
 
 
 def index_scores(
@@ -142,18 +151,17 @@ def index_scores(
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """(scores, slots), each [rows, positions]: every row's key written to index_k_cache at its slot, then
     each row's index score of the key at each position, -inf from its seq_lens on, and that key's slot. As
-    aiter's indexer_qk_rope_quant_and_cache and its paged MQA logits compute them: k_norm in fp32, the
-    rotation of the first 64 values, each rounded to bf16, a power-of-two scale, and no Hadamard transform.
-    The indexer's own rotary tables are read where the layer is given them (index_cos, index_sin).
+    sglang's gfx950 fused indexer computes them: k_norm in fp32, rounded to bf16, index_form, a power-of-two
+    scale.
     """
-    cos, sin = turns(c, "index_cos", "index_sin") if "index_cos" in c else turns(c)
+    cos, sin = turns(c)
     cache = c["index_k_cache"]
 
     k = bf16(fp8_linear(x, c["wk_weight"], c["wk_scale"]))
     centered = k - k.mean(-1, keepdim=True)
     k = centered * (centered.square().mean(-1, keepdim=True) + INDEX_EPS).rsqrt()
     k = bf16(k * c["k_norm_weight"].float() + c["k_norm_bias"].float())
-    k = torch.cat((bf16(rope(k[:, :ROPE_DIM], cos, sin)), k[:, ROPE_DIM:]), dim=-1)
+    k = index_form(k, cos, sin)
     k_scale = power_of_two_scales(k, KEY_AMAX_FLOOR)
     page, value_columns, scale_columns = key_columns(c["out_cache_loc"])
     cache[page, value_columns] = (k / k_scale[:, None]).to(FP8).view(torch.uint8)
@@ -161,10 +169,10 @@ def index_scores(
 
     heads = c["weights_proj_weight"].shape[0]
     q = bf16(fp8_linear(q_lora, c["wq_b_weight"], c["wq_b_scale"])).unflatten(-1, (heads, INDEX_DIM))
-    q = torch.cat((bf16(rope(q[..., :ROPE_DIM], cos[:, None], sin[:, None])), q[..., ROPE_DIM:]), dim=-1)
+    q = index_form(q, cos[:, None], sin[:, None])
     q_scale = power_of_two_scales(q, QUERY_AMAX_FLOOR)
     q = (q / q_scale[..., None]).to(FP8).float()
-    gates = bf16(x @ c["weights_proj_weight"].float().T) * q_scale * (INDEX_DIM**-0.5 * heads**-0.5)
+    gates = bf16(bf16(x @ c["weights_proj_weight"].float().T) * heads**-0.5) * q_scale * INDEX_DIM**-0.5
 
     seq_lens = c["seq_lens"].long()
     at = torch.arange(-(-int(seq_lens.max()) // INDEX_PAGE) * INDEX_PAGE, device=x.device)

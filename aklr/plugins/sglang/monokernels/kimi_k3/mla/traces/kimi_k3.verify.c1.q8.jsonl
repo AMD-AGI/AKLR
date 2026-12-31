@@ -1,0 +1,8 @@
+{"model":"Kimi-K3","steps":"DSpark target-verify steps of 1 request, 8 tokens a step (--speculative-dspark-block-size 7 and the token before them), at 7 lengths of its KV, the step's 8 entries included: 16 and 129, a request near its start; about 1 thousand; 8600, the middle of a request of the 8K-in/1K-out benchmark; 100, 200 and 500 thousand. Chosen, not recorded: a request's length is the traffic's, and full attention reads all of it"}
+[[8,16]]
+[[8,129]]
+[[8,1000]]
+[[8,8600]]
+[[8,100000]]
+[[8,200000]]
+[[8,500000]]
