@@ -12,13 +12,13 @@ __all__ = [
     "Fp8PagedMqaLogitsBaseline",
     "Fp8PagedMqaLogitsVerifyBaseline",
     "MlaDecodeFwdBaseline",
+    "MlaDecodeFwdBf16Baseline",
     "MlaDecodeFwdCprrBaseline",
 ]
 
 # aiter's work schedule for a kv_indptr, by the tensor's id while it lives: a framework plans
 # it once a step for every MLA layer, not at each call
 _SCHEDULES = {}
-_NUM_KV_SPLITS = 64  # sglang's decode without speculation
 
 
 class FlashMlaWithKvcacheBaseline(OpBaseline):
@@ -153,6 +153,9 @@ class Fp8PagedMqaLogitsVerifyBaseline(OpBaseline):
 
 
 class MlaDecodeFwdBaseline(OpBaseline):
+    _splits = 64  # sglang's fp8 decode without speculation
+    _causal = False
+
     def baseline(
         self, *, q, kv_buffer, kv_indptr, kv_indices, q_scale, kv_scale, sm_scale=None, o=None, lse=None
     ):
@@ -165,7 +168,16 @@ class MlaDecodeFwdBaseline(OpBaseline):
         if o is None:
             o = torch.empty((batch, n_heads, 512), dtype=torch.bfloat16, device=q.device)
         # planned again for an offsets tensor rewritten in place, other heads, dtypes or device
-        key = (id(kv_indptr), kv_indptr._version, n_heads, q.dtype, kv_buffer.dtype, q.device)
+        key = (
+            id(kv_indptr),
+            kv_indptr._version,
+            n_heads,
+            q.dtype,
+            kv_buffer.dtype,
+            q.device,
+            self._splits,
+            self._causal,
+        )
         schedule = _SCHEDULES.get(key)
         if schedule is None:
             qo_indptr = torch.arange(batch + 1, dtype=torch.int32, device=q.device)
@@ -178,7 +190,7 @@ class MlaDecodeFwdBaseline(OpBaseline):
                 kv_buffer.dtype,
                 is_sparse=False,
                 fast_mode=True,
-                num_kv_splits=_NUM_KV_SPLITS,
+                num_kv_splits=self._splits,
                 intra_batch_mode=False,
             )
             buffers = [torch.empty(size, dtype=dtype, device=q.device) for size, dtype in sizes]
@@ -191,7 +203,7 @@ class MlaDecodeFwdBaseline(OpBaseline):
                 last_page_lens,
                 n_heads,
                 1,
-                False,
+                self._causal,
                 work_metadata,
                 work_info_set,
                 work_indptr,
@@ -202,7 +214,7 @@ class MlaDecodeFwdBaseline(OpBaseline):
                 max_seqlen_qo=1,
                 uni_seqlen_qo=1,
                 fast_mode=True,
-                max_split_per_batch=_NUM_KV_SPLITS,
+                max_split_per_batch=self._splits,
                 intra_batch_mode=False,
                 dtype_q=q.dtype,
                 dtype_kv=kv_buffer.dtype,
@@ -223,7 +235,7 @@ class MlaDecodeFwdBaseline(OpBaseline):
             last_page_lens,
             1,
             sm_scale=sm_scale,
-            num_kv_splits=_NUM_KV_SPLITS,
+            num_kv_splits=self._splits,
             work_meta_data=work_metadata,
             work_indptr=work_indptr,
             work_info_set=work_info_set,
@@ -239,6 +251,34 @@ class MlaDecodeFwdBaseline(OpBaseline):
         if lse is None:
             return {"o": o, "lse": final_lse}
         lse.copy_(final_lse)
+        return {"o": o, "lse": lse}
+
+
+class MlaDecodeFwdBf16Baseline(MlaDecodeFwdBaseline):
+    # The persistent BF16 QH64 plan from aiter's test_mla_persistent.
+    _splits = 32
+    _causal = True
+
+    def baseline(self, *, q, kv_buffer, kv_indptr, kv_indices, sm_scale, o=None, lse=None):
+        """Use the same physical rows on both sides. Both aiter calls return their own LSE."""
+        if q.shape[-1] == 576:
+            return super().baseline(
+                q=q,
+                kv_buffer=kv_buffer,
+                kv_indptr=kv_indptr,
+                kv_indices=kv_indices,
+                q_scale=None,
+                kv_scale=None,
+                sm_scale=sm_scale,
+                o=o,
+            )
+        # The persistent ASM expects a 64-value tail. For an unpadded pool aiter's
+        # sparse MLA takes the same CSR directly, with RoPE inside the value row.
+        from aiter.ops.triton.attention.sparse_mla import sparse_mla_fwd
+
+        o, lse = sparse_mla_fwd(
+            q, kv_buffer, kv_indptr, kv_indices, sm_scale, qk_rope_head_dim=0, out=o, return_lse=True
+        )
         return {"o": o, "lse": lse}
 
 
