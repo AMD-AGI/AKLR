@@ -10,7 +10,6 @@ import tempfile
 import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from contextlib import suppress
 from dataclasses import replace
 from multiprocessing import get_context
 from pathlib import Path
@@ -110,21 +109,20 @@ def _compile_workload(precompile: Callable[..., Any], operator: type[Operator], 
     """Calls precompile with each call the evaluation makes of the workload, as rank 0 of its ranks. The
     tensors have no data, but those of an Initializer that reads what it makes.
     """
-    calls: list[dict[str, Any]] = []
-    ranks = getattr(workload.axes.get("ranks"), "size", 1)
-    dist.init_process_group("fake", store=dist.HashStore(), rank=0, world_size=ranks)
+    dist.init_process_group(
+        "fake", store=dist.HashStore(), rank=0, world_size=getattr(workload.axes.get("ranks"), "size", 1)
+    )
     try:
-        with (
-            suppress(DataDependentOutputException, DynamicOutputShapeException),
-            FakeTensorMode(allow_non_fake_inputs=True),
-        ):
-            calls = operator.inputs_from_workload(workload, seed=0)
-        calls = calls or operator.inputs_from_workload(workload, seed=0)  # the Initializer reads its own
+        try:
+            with FakeTensorMode(allow_non_fake_inputs=True):
+                calls = operator.inputs_from_workload(workload, seed=0)
+        except (DataDependentOutputException, DynamicOutputShapeException):
+            calls = operator.inputs_from_workload(workload, seed=0)  # the Initializer reads what it makes
         with FakeTensorMode(allow_non_fake_inputs=True):
             for inputs in calls:
                 precompile(**inputs)
     except (DataDependentOutputException, DynamicOutputShapeException) as error:
-        # it cannot be sent to the process that waits for this one
+        # not raised itself: it cannot be sent to the process that waits for this one
         raise RuntimeError(f"precompile reads a tensor, which has no data: {error.func}") from error
     finally:
         dist.destroy_process_group()

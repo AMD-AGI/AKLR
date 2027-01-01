@@ -104,7 +104,8 @@
 | 没有语法错误 | | `static_check`（`SourcesParse`） |
 | 不 import `aklr`、`aiter`、`sglang`、`vllm` | kernel 如果调用了它接管的函数，会反复调用到自己 | `static_check`（`ImportsNoEngine`） |
 | 不改 torch 的全局设置和随机种子，不读写文件，不 `print` | kernel 和引擎在同一个进程里，改了会影响引擎 | `static_check`（`LeavesTheProcessAsItWas`） |
-| 写了 `precompile` 时，它要编译 workload 会用到的所有版本 | 漏掉的版本，要等到服务运行时才编译，那次请求会很慢 | 人工 |
+| 写了 `precompile` 时，它只编译评测的每次调用会启动的版本 | 缺少的版本，评测时会报错。调用里没有的值不枚举，运行时遇到再编译 | CI 的评测（`AKLR_DISABLE_JIT=1`） |
+| 随请求或进程变化的值作为参数传给 kernel，不编译进去，例如 rank、序列长度 | 否则每个值是一个版本，提前编译不完 | 人工 |
 | `precompile` 只编译，不运行 kernel，不使用 GPU | 编译用的机器可能没有 GPU | 人工 |
 
 用 `hip` 写的源码：

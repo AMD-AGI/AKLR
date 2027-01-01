@@ -114,7 +114,7 @@ vLLM 会用 torch.compile 编译模型的代码。这个 task 按运行时的做
 
 ### 1.5 waitcheck
 
-检查 kernel 编译出的指令，不运行它们，不需要 GPU。有提前编译的产物时检查产物，没有时按提前编译的方式当场编译，所以 `triton` 和 `flydsl` 的 kernel 要写 `precompile`，见 [../core/README.md](../core/README.md) 第 3.4.1 节。工具是 ROCm 的 `rj_waitcheck`，先安装：
+检查 kernel 提前编译出的指令，不运行它们，不需要 GPU。没有产物的 kernel 先当场提前编译，所以 `triton` 和 `flydsl` 的 kernel 要写 `precompile`，见 [../core/README.md](../core/README.md) 第 3.4.1 节。工具是 ROCm 的 `rj_waitcheck`，先安装：
 
 ```bash
 bash scripts/install_rocjitsu.sh ~/.aklr-tools
