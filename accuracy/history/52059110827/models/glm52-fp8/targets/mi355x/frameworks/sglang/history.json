@@ -1,0 +1,101 @@
+[
+ {
+  "date": "2026-12-22",
+  "at": "2026-12-22T08:00:29Z",
+  "run_id": "50730885150",
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50730885150",
+  "status": "pass",
+  "aklr_sha": "fa9a72482e706d49dc70ccb0903697f45da67c1f",
+  "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
+  "reference_key": "06529de0b56c97a9604d757a3942a580a30e32958c06d30c250fc05f1d08614d",
+  "reference_run": "50730885150",
+  "gsm8k": {
+   "score": 96.8916,
+   "threshold": 95.5883,
+   "status": "pass"
+  },
+  "niah": {
+   "8192": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   },
+   "32768": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   },
+   "131072": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   }
+  }
+ },
+ {
+  "date": "2026-12-25",
+  "at": "2026-12-25T06:05:59Z",
+  "run_id": "51512565638",
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51512565638",
+  "status": "pass",
+  "aklr_sha": "27506e4dd5c8f6b5d9425091b33cff06fe2a6d0d",
+  "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
+  "reference_key": "6123f70877c0a6036e9f0d7b0d64aca5dcdb287ad2b3f48ae0f265adab9020b3",
+  "reference_run": "51512565638",
+  "gsm8k": {
+   "score": 96.74,
+   "threshold": 95.9674,
+   "status": "pass"
+  },
+  "niah": {
+   "8192": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   },
+   "32768": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   },
+   "131072": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   }
+  }
+ },
+ {
+  "date": "2026-12-27",
+  "at": "2026-12-27T21:01:43Z",
+  "run_id": "52059110827",
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52059110827",
+  "status": "pass",
+  "aklr_sha": "a323d155c1c83984b6d0c872b79d10fa45aec4ea",
+  "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
+  "reference_key": "af3cb775ba5229caefe20df392e93ac9fa8dda43f4c50b3a1324ab98eb286c73",
+  "reference_run": "52059110827",
+  "gsm8k": {
+   "score": 96.4367,
+   "threshold": 95.8158,
+   "status": "pass"
+  },
+  "niah": {
+   "8192": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   },
+   "32768": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   },
+   "131072": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   }
+  }
+ }
+]

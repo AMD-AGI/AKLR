@@ -97,5 +97,20 @@
     "status": "pass"
    }
   }
+ },
+ {
+  "date": "2027-01-01",
+  "at": null,
+  "run_id": null,
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52682062036",
+  "status": "error",
+  "aklr_sha": null,
+  "image": null,
+  "reference_key": "af3cb775ba5229caefe20df392e93ac9fa8dda43f4c50b3a1324ab98eb286c73",
+  "reference_run": "52059110827",
+  "gsm8k": {
+   "status": "error"
+  },
+  "niah": {}
  }
 ]

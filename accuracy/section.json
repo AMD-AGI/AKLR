@@ -6,16 +6,16 @@
   "zh": "AKLR 精度"
  },
  "path": "index.html",
- "updated_at": "2026-12-27T21:03:31Z",
+ "updated_at": "2027-01-01T04:52:51Z",
  "last_run": {
-  "run_id": "52059110827",
-  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52059110827",
-  "commit": "a323d155c1c83984b6d0c872b79d10fa45aec4ea",
+  "run_id": "52682062036",
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/52682062036",
+  "commit": "14514717a396561ffe25042c0a2a1ebe111f1bcb",
   "ref": "refs/heads/main",
   "event": "schedule"
  },
  "targets": 2,
  "status_counts": {
-  "pass": 2
+  "error": 2
  }
 }
