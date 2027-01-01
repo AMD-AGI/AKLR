@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+import functools
 import hashlib
 import importlib
 import inspect
@@ -12,10 +13,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import traceback
 import types
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from contextvars import ContextVar
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -67,33 +68,49 @@ class PythonBuilder(Builder):
 
 class DslBuilder(PythonBuilder):
     """A language that compiles as its kernels run, into a cache of its own. What was compiled ahead is in
-    the kernel's directory, in cache, laid out as the language's own: the language looks there first.
+    the kernel's directory, in cache, laid out as the language's own: while the kernel is being called, the
+    language looks there first. Nothing else in the process is looked up there, nor refused.
     """
 
     def __init__(self) -> None:
-        self._artifacts: dict[str, Path] = {}  # the caches compiled ahead, by the kernel's directory
+        self._wrapped = False
+        # the cache compiled ahead of the kernel being called, in this thread
+        self._cache: ContextVar[Path | None] = ContextVar("cache", default=None)
 
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
+        entry = super().load(kernel, directory)
         cache = directory / "cache"
-        if cache.is_dir():  # compiled ahead
-            if not self._artifacts:
-                self._wrap_cache_manager()
-            self._artifacts[directory.name] = cache
-        return super().load(kernel, directory)
+        if not cache.is_dir():  # not compiled ahead
+            return entry
+        if not self._wrapped:
+            self._wrap_cache_manager()
+            self._wrapped = True
+
+        @functools.wraps(entry)
+        def call(*args: Any, **kwargs: Any) -> Any:
+            called = self._cache.set(cache)
+            try:
+                return entry(*args, **kwargs)
+            finally:
+                self._cache.reset(called)
+
+        return call
 
     def _find(self, path: str) -> Path | None:
-        """What was compiled ahead at path, which has a key of all it was compiled from, so any kernel's is
-        right. Raises where there is none, a kernel asks and AKLR_DISABLE_JIT is set.
+        """What was compiled ahead at path for the kernel being called, or None."""
+        cache = self._cache.get()
+        return found if cache is not None and (found := cache / path).exists() else None
+
+    def _refuse(self, path: str) -> None:
+        """Raises where the kernel being called is to compile the version at path, and AKLR_DISABLE_JIT is
+        set.
         """
-        caches = list(self._artifacts.values())  # a copy: another thread may be loading a kernel
-        found = next((found for cache in caches if (found := cache / path).exists()), None)
-        if found is None and env_flag("AKLR_DISABLE_JIT", default=False) and _kernel_asks():
+        if self._cache.get() is not None and env_flag("AKLR_DISABLE_JIT", default=False):
             raise RuntimeError(f"AKLR_DISABLE_JIT is set, and this version is not compiled ahead: {path}")
-        return found
 
     @abstractmethod
     def _wrap_cache_manager(self) -> None:
-        """Has the language's cache manager look in the artifacts first, by _find, from now on."""
+        """Has the language's cache manager look by _find first, and compile after _refuse, from now on."""
 
 
 class TritonBuilder(DslBuilder):
@@ -107,7 +124,8 @@ class TritonBuilder(DslBuilder):
 
         def manager(key: str, **kwargs: bool) -> Any:
             """The cache of one version. kwargs ask for the one Triton dumps to, or overrides from."""
-            directory = None if kwargs or knobs.compilation.always_compile else self._find(key)
+            looked = not kwargs and not knobs.compilation.always_compile
+            directory = self._find(key) if looked else None
             if directory is not None:
                 try:
                     (metadata,), (code_object,) = directory.glob("*.json"), directory.glob("*.hsaco")
@@ -116,7 +134,19 @@ class TritonBuilder(DslBuilder):
                     return types.SimpleNamespace(get_group=lambda _: files)
                 except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
                     logger.warning("%s is compiled ahead, but does not load: %s", directory, error)
-            return manager_class(key, **kwargs)
+            cache = manager_class(key, **kwargs)
+            if looked:
+                get_group = cache.get_group
+
+                def group(filename: str) -> Any:
+                    """Triton asks for a version's files as a group, before it compiles the version. Its
+                    own C modules, which every launch needs, are asked for as files.
+                    """
+                    self._refuse(key)
+                    return get_group(filename)
+
+                cache.get_group = group
+            return cache
 
         knobs.cache.manager_class = manager
 
@@ -133,8 +163,11 @@ class FlydslBuilder(DslBuilder):
 
         def get(manager: Any, key: str) -> Any:
             if key not in manager.memory_cache:
-                version = self._find(f"{manager.cache_dir.name}/{manager._cache_file(key).name}")
-                if version is not None:
+                path = f"{manager.cache_dir.name}/{manager._cache_file(key).name}"
+                version = self._find(path)
+                if version is None:
+                    self._refuse(path)
+                else:
                     try:
                         manager.memory_cache[key] = pickle.loads(version.read_bytes())
                     except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
@@ -381,19 +414,6 @@ def write_sources(sources: dict[str, str], directory: Path) -> None:
 def _package(directory: Path) -> str:
     """The name of the package a kernel's directory is imported as."""
     return f"_aklr_{directory.name}"
-
-
-def _kernel_asks() -> bool:
-    """Whether a version is asked for by a kernel's code: not by an engine's own, nor by Triton for the C
-    module it launches every kernel with, which its cache holds too.
-    """
-    for frame, _ in traceback.walk_stack(sys._getframe()):
-        module = frame.f_globals.get("__name__", "")
-        if module == "triton.runtime.build":
-            return False
-        if module.startswith("_aklr_"):
-            return True
-    return False
 
 
 def _unload(package: str) -> None:
