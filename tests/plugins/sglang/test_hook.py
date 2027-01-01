@@ -293,6 +293,7 @@ def register_calls(monkeypatch):
     )
     monkeypatch.setattr(plugin.importlib, "import_module", calls.append)
     monkeypatch.setattr(hook, "install", lambda: calls.append("install"))
+    monkeypatch.setattr(plugin.prewarm, "install", lambda: calls.append("prewarm"))
     return calls
 
 
@@ -308,7 +309,7 @@ def register_calls(monkeypatch):
 def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, register_calls, env, on):
     """AKLR_SGLANG_PLUGIN=1 turns on all the plugin does in sglang, the layer routes (the op packages' and
     the one at sglang's own call of aiter's fp8 GEMM) and the monokernel specs alike, and AKLR_DISABLE=1
-    turns both off; the compat patches apply first either way."""
+    turns both off; the compat patches apply first either way, the prewarm of the served Points is hooked last."""
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
@@ -318,7 +319,7 @@ def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, regist
         "aklr.plugins.sglang.models.kimi_k3.post_attn_route",
         "aklr.plugins.sglang.models.kimi_k3.a8w4_gateup_route",
     ]
-    expected = ["monokernel specs", *routes, "install"] if on else []
+    expected = ["monokernel specs", *routes, "install", "prewarm"] if on else []
     assert register_calls == ["compat sglang", "aklr starts", *expected]
 
 

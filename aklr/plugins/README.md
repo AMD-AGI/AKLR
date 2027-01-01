@@ -61,6 +61,18 @@ aiter routes some of its public functions through its kernel plugin interface (`
 
 In addition, a route is hooked only on the SGLang releases it declares, and inside a torch.compile region the call always falls back.
 
+## Prewarm of the served Points (SGLang)
+
+A kernel compiles at its Point's first call. SGLang's start calls the Points of its decode graphs (their warm-ups and captures); a prefill chunk runs outside a graph, so the Point of its row count is first called by the request that brings it, and that request and every other wait for the compiler on every rank (SGLang logs `Triton kernel '...' took ... s to compile after serving started`).
+
+`sglang/prewarm.py` compiles them before the server takes requests:
+
+- From AKLR's start to the end of SGLang's engine init (`Scheduler.__init__`, after the graph captures) each dispatch table notes the keys it is asked for, served or not. A scenario (a Point without its var axes) that was asked for is one the loaded model reaches; the schemas of other models are left alone.
+- At the end of engine init, on every rank, each served Point of such a scenario that no call ran yet runs once: the kernel alone, on inputs drawn from the contract's distributions (as a validation trial draws them), outputs dropped, the scratch returned to the device afterwards. A contract's draw of an input can take many times the input (int64 keys or f32 values before the cast; a row of distinct KV slots takes a key per slot of the pool, 128 GiB for 8192 tokens on a 2,097,152-row pool), so an input whose draw is over 256 MiB is drawn as a few rows and repeated: the kernel compiles for shapes and dtypes, and every row is one the contract draws. Dispatch is as it was: the same tables, no Point marked as run, nothing counted or traced.
+- Not run: an op ranks call together (`ranks`), which cannot run on one rank alone; a Point whose inputs and their largest draw take more than half of the device memory free at that moment, named in the log with what it takes, or that still runs out of device memory; what is left when `AKLR_PREWARM_SECONDS` (300 by default) are over. The Points run from the largest rows down, over all ops, so what the seconds leave are the smallest rows. Each rank logs one line, `aklr prewarm: ran N served Points in S s before serving (...); F failed, L left`, and the device's free memory before and after (`free device memory X GiB before and after`, or `Y GiB of the device's memory did not come back` when it is more than 64 MiB short: sglang sized its pools on what was free before); a Point left or failed compiles at its first request, as before.
+- What it costs is the compilers' time, so it depends on the kernel caches (`TRITON_CACHE_DIR`, `FLYDSL_RUNTIME_CACHE_DIR`, which `scripts/install_aklr.sh` puts under its cache directory). With empty caches a model with hundreds of served Points needs more than the default seconds; a start on the caches an earlier start filled loads them instead. Keep the cache directory across starts, or raise `AKLR_PREWARM_SECONDS` for the first one.
+- Off with `AKLR_PREWARM_SECONDS=0`, and with AKLR (`AKLR_DISABLE=1`, or neither `AKLR_SGLANG_PLUGIN=1` nor `AKLR_AITER_PLUGIN=1`).
+
 ## Rules for routes
 
 - Declare a route with `@sglang_route("<target>", versions=(...))` on a function with the target's exact parameters; `versions` lists the SGLang releases it was tested on.

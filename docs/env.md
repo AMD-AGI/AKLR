@@ -46,6 +46,7 @@ Variables owned by other projects (SGLang's, vLLM's and aiter's switches, the ve
 | `AKLR_SGLANG_PLUGIN` | `bool` | `0` | "1": the sglang plugin hooks sglang's layers to its ops and registers its monokernel specs (`aklr/plugins/README.md`). |
 | `AKLR_VLLM_PLUGIN` | `bool` | `0` | "1": the vllm plugin sends the vLLM calls it routes to AKLR. |
 | `AKLR_AITER_PLUGIN` | `str` | `0` | "1": the sglang and vllm plugins enable AKLR as a provider of aiter's kernel plugin interface, whatever AKLR_SGLANG_PLUGIN and AKLR_VLLM_PLUGIN say. "capture" (sglang only; the vllm plugin ends the process): AKLR stays out of aiter's enabled providers except while sglang captures a decode CUDA graph, its warm-ups included, so eager forwards (prefill) skip aiter's per-call routing and the decode graphs still run AKLR's kernels. |
+| `AKLR_PREWARM_SECONDS` | `float` | `300.0` | The sglang plugin, at the end of engine init on every rank, runs once each served Point the loaded model can ask for that the start did not call (a prefill row count), so that its kernel compiles before the server takes requests instead of at the first request of that size: for at most this many seconds, a finite number; what is left compiles at its first request. 0 or less: no prewarm. |
 
 ## Compatibility patches
 

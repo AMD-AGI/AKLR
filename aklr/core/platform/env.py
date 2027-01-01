@@ -53,6 +53,7 @@ if TYPE_CHECKING:
     AKLR_SGLANG_PLUGIN: bool = False
     AKLR_VLLM_PLUGIN: bool = False
     AKLR_AITER_PLUGIN: str = "0"
+    AKLR_PREWARM_SECONDS: float = 300.0
     AKLR_COMPAT_PATCHES: str = "all"
     AKLR_COMPAT_PATCHES_STRICT: bool = False
     AKLR_TRACE: str = ""
@@ -165,6 +166,11 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # decode CUDA graph, its warm-ups included, so eager forwards (prefill) skip aiter's per-call
     # routing and the decode graphs still run AKLR's kernels.
     "AKLR_AITER_PLUGIN": env_choice("AKLR_AITER_PLUGIN", "0", ("1", "capture", "0")),
+    # The sglang plugin, at the end of engine init on every rank, runs once each served Point the loaded model
+    # can ask for that the start did not call (a prefill row count), so that its kernel compiles before the
+    # server takes requests instead of at the first request of that size: for at most this many seconds, a
+    # finite number; what is left compiles at its first request. 0 or less: no prewarm.
+    "AKLR_PREWARM_SECONDS": env_finite_float("AKLR_PREWARM_SECONDS", 300.0),
     # ================== Compatibility patches ==================
     # The compatibility patches the sglang and vllm plugins apply, with AKLR on or off: "all" (also unset)
     # every one whose ``requires`` the installed packages meet, "none" none (the framework and AITER run as
