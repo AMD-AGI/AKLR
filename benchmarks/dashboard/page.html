@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>$tab</title>
+<script>
+// Before the page is drawn, or it would flash in the other theme.
+let theme;
+try { theme = localStorage.getItem("theme"); } catch {}
+document.documentElement.dataset.theme =
+  theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
+<style>
+/* One accent color, flat surfaces, thin lines. The theme button sets data-theme. */
+:root {
+  color-scheme: light;
+  --bg: #f6f8fa; --panel: #fff; --hover: #f6f8fa; --line: #d8dee4;
+  --fg: #1f2328; --muted: #59636e; --accent: #0969da; --ok: #1a7f37; --bad: #cf222e;
+  --blue: 37 125 224; --orange: 244 114 48; --tint: .36;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1117; --panel: #151b23; --hover: #1b222c; --line: #2b323b;
+  --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff; --ok: #3fb950; --bad: #f85149;
+  --blue: 51 140 237; --orange: 231 102 36; --tint: .5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
+main, .bar { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+main { padding-bottom: 64px; }
+h1 { margin: 36px 0 4px; font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
+h2 { margin: 32px 0 12px; font-size: 16px; font-weight: 600; }
+h3 { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+.lead { margin: 0 0 24px; color: var(--muted); }
+
+/* the bar at the top */
+header { border-bottom: 1px solid var(--line); background: var(--panel); }
+.bar { display: flex; align-items: center; gap: 4px 20px; min-height: 56px; flex-wrap: wrap; }
+.bar a { color: var(--muted); }
+.bar a:hover, .bar a[aria-current] { color: var(--fg); text-decoration: none; }
+.bar .brand { color: var(--fg); font-size: 16px; font-weight: 700; }
+.bar nav { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-right: auto; }
+.bar .icon { display: grid; place-items: center; width: 32px; height: 32px; margin-left: -14px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.bar .icon:hover { background: var(--hover); color: var(--fg); }
+.icon svg { width: 18px; height: 18px; fill: currentColor; }
+.moon, [data-theme="dark"] .sun { display: none; }
+[data-theme="dark"] .moon { display: block; }
+
+/* tables */
+.panel { margin: 0 0 24px; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { padding: 10px 14px; color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; white-space: nowrap; }
+td { padding: 10px 14px; border-top: 1px solid var(--line); }
+td a, td:nth-last-child(2) { white-space: nowrap; }
+td[rowspan]:not([rowspan="1"]) { vertical-align: top; }
+tbody tr:hover td { background: var(--hover); }
+.numbers td:not(:first-child), .numbers th:not(:first-child) { text-align: right; }
+.off-on tr:first-child th { padding-bottom: 0; text-align: center; }
+.off-on td:nth-child(2n) { color: var(--muted); }
+.speedup { display: inline-block; min-width: 52px; padding: 1px 6px; border-radius: 4px; text-align: center; }
+.faster { background: rgb(var(--blue) / calc(var(--share) * var(--tint))); }
+.slower { background: rgb(var(--orange) / calc(.2 + var(--share) * var(--tint))); }
+.ok { color: var(--ok); }
+.failed { color: var(--bad); }
+.error, .note { color: var(--muted); font-size: 12px; }
+.error { margin-left: 8px; overflow-wrap: anywhere; }
+.index td { padding-top: 14px; padding-bottom: 14px; }
+.index td:first-child a { font-weight: 600; }
+.index .note { display: block; }
+.index .speedup { margin-right: 8px; }
+
+/* the overview of the kernels */
+.columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 500px), 1fr)); gap: 0 24px; align-items: start; }
+.overall { margin-bottom: 40px; }
+.overall p { margin: 0 0 4px; color: var(--muted); }
+.overall p b { color: var(--fg); font-weight: 600; }
+.overall .panel { margin: 16px 0 0; }
+.hero b { margin-right: 6px; font-size: 48px; line-height: 1.1; letter-spacing: -.03em; }
+.bars { padding: 14px; }
+.bars div { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.bars i { width: calc(var(--share) * 100%); min-width: 2px; height: 10px; border-radius: 0 3px 3px 0; background: rgb(var(--blue)); }
+details { margin: 0 0 8px; }
+summary { padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; }
+summary:hover { background: var(--hover); }
+details[open] summary { margin-bottom: 8px; }
+.narrow { max-width: 600px; }
+.versions { margin: -8px 0 12px; color: var(--muted); font-size: 12px; }
+
+/* the chart of a model: a color for each framework on a machine */
+.color0 { --color: #257de0; }
+.color1 { --color: #f47230; }
+.color2 { --color: #00b894; }
+.color3 { --color: #f2a600; }
+.color4 { --color: #ee7fac; }
+.color5 { --color: #008a17; }
+[data-theme="dark"] .color0 { --color: #338ced; }
+[data-theme="dark"] .color1 { --color: #e76624; }
+[data-theme="dark"] .color2 { --color: #00a888; }
+[data-theme="dark"] .color3 { --color: #d28e05; }
+[data-theme="dark"] .color4 { --color: #e24d8b; }
+[data-theme="dark"] .color5 { --color: #0aac23; }
+#chart { padding: 16px 20px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 20px; }
+.controls label { color: var(--muted); font-size: 12px; }
+select { margin-left: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
+.plot { display: flex; flex-wrap: wrap; gap: 16px 24px; }
+.plot > div:first-child { flex: 1 1 560px; min-width: 0; }
+.axis { color: var(--muted); font-size: 12px; }
+.x-title { text-align: center; }
+#chart svg { display: block; width: 100%; }
+#chart text { fill: var(--muted); font-size: 12px; text-anchor: middle; }
+#chart text.end { text-anchor: end; }
+#chart line { stroke: var(--line); }
+polyline { fill: none; stroke: var(--color); stroke-width: 2; stroke-linejoin: round; }
+polyline.off { stroke-dasharray: 6 5; }
+#chart circle { fill: var(--color); stroke: var(--panel); stroke-width: 2; }
+#chart .off circle { fill: var(--panel); stroke: var(--color); }
+#chart circle.hit { fill: transparent; stroke: none; }
+#chart g text { text-anchor: start; font-size: 11px; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+g:hover circle:not(.hit), g:focus circle:not(.hit) { stroke: var(--fg); }
+g:focus { outline: none; }
+.legend { display: flex; flex-direction: column; gap: 2px; margin-top: 18px; }
+.key { display: flex; align-items: center; gap: 10px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }
+.key:hover { background: var(--hover); }
+.key[aria-pressed="false"] { opacity: .4; }
+.key i { width: 24px; border-top: 2px solid var(--color); }
+.key.off i { border-top-style: dashed; }
+.tip { position: fixed; z-index: 1; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); font-size: 12px; pointer-events: none; }
+.tip:empty { display: none; }
+.tip div:first-child { color: var(--fg); font-weight: 600; }
+
+@media (max-width: 760px) {
+  main, .bar { padding-left: 16px; padding-right: 16px; }
+  .bar { padding-top: 8px; padding-bottom: 8px; }
+  .bar .brand { margin-right: auto; }
+  .bar nav { order: 1; width: 100%; }
+}
+</style>
+</head>
+<body>
+<header>
+<div class="bar">
+<a class="brand" href="index.html">AKLR</a>
+<nav>$sections</nav>
+<button class="icon" id="theme" aria-label="Light or dark" title="Light or dark">
+<svg class="sun" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM7.25 0h1.5v2.5h-1.5Zm0 13.5h1.5V16h-1.5ZM0 7.25h2.5v1.5H0Zm13.5 0H16v1.5h-2.5ZM1.8 2.87l1.07-1.06 1.76 1.76-1.06 1.07Zm9.57 9.56 1.06-1.06 1.77 1.76-1.07 1.07Zm-8.5 1.77-1.06-1.07 1.76-1.76 1.07 1.06Zm9.56-9.57-1.06-1.06 1.76-1.76 1.07 1.06Z"/></svg>
+<svg class="moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 1.1a7 7 0 1 0 8.7 8.7A5.8 5.8 0 0 1 6.2 1.1Z"/></svg>
+</button>
+<a class="icon" href="https://github.com/AMD-AGI/AKLR" aria-label="GitHub" title="GitHub">
+<svg class="github" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+</a>
+</div>
+</header>
+<main>
+<h1>$title</h1>
+<p class="lead">$under</p>
+$body
+</main>
+<script>
+$script</script>
+</body>
+</html>

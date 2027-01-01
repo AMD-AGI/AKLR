@@ -1,0 +1,6 @@
+# The programs that send the requests. Install them in an environment of their own, so that SGLang keeps the
+# versions of its dependencies.
+lm-eval[api,ruler]==0.4.13  # accuracy.py
+transformers  # lm-eval's tokenizer
+agentx-harness~=1.1.3  # perf_e2e_agentx.py
+pyarrow<27  # 27 cannot read a json as large as the recorded conversations
