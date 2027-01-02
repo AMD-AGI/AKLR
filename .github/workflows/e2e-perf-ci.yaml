@@ -129,7 +129,8 @@ jobs:
             elif [[ -d $model/snapshots ]]; then
               mkdir -p "$link/refs"
               ln -s "$model/snapshots" "$model/blobs" "$link"
-              printf %s "$(ls -t "$model/snapshots" | head -1)" > "$link/refs/main"
+              find "$model/snapshots" -mindepth 1 -maxdepth 1 -printf '%T@ %f\n' | sort -n | tail -1 |  # the newest
+                cut -d ' ' -f 2 | tr -d '\n' > "$link/refs/main"
             fi
           done
       - name: measure
@@ -225,7 +226,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/results"
           install -d "$GITHUB_WORKSPACE/benchmarks/$GITHUB_RUN_ID"
-          cp --parents */*/result.json "$GITHUB_WORKSPACE/benchmarks/$GITHUB_RUN_ID"
+          cp --parents ./*/*/result.json "$GITHUB_WORKSPACE/benchmarks/$GITHUB_RUN_ID"
           cd "$GITHUB_WORKSPACE"
           git add benchmarks
           git diff --cached --quiet && exit 0  # the job is run again
