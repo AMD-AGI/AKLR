@@ -382,7 +382,8 @@ SPEC = MonoSpec(
     name="aklr_glm53",
     devices={"gfx950": DeviceLimits(widths=SERVED_ROWS, tp_sizes=TP_SIZES, resident_blocks=RESIDENT_BLOCKS)},
     features=frozenset({Feature.SPECULATIVE_DECODING}),
-    requires=Requirements(),
+    # the kernels take an expert from the slot of its number
+    requires=Requirements(server_args={"init_expert_location": frozenset({"trivial"})}),
     numerics=NUMERICS,
     model_disable_reasons=model_disable_reasons,
     build=_build,

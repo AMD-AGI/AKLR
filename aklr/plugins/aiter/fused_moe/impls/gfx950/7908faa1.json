@@ -8,6 +8,3483 @@
       "operator": "aiter.fused_moe@2",
       "axes": {
         "n_tokens": {
+          "fixed": 2
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 42
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 48
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 60
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 64
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 72
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 84
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 96
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 108
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 120
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 128
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 132
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 144
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 156
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 168
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 180
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 192
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 193
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "fixed": 240
+        },
+        "model_dim": {
+          "fixed": 5120
+        },
+        "n_experts": {
+          "fixed": 385
+        },
+        "gate_up_rows": {
+          "fixed": 1280
+        },
+        "model_bytes": {
+          "fixed": 2560
+        },
+        "inter_bytes": {
+          "fixed": 320
+        },
+        "topk": {
+          "fixed": 7
+        },
+        "scale_batches": {
+          "fixed": 1
+        },
+        "gate_scale_rows": {
+          "fixed": 492800
+        },
+        "down_scale_rows": {
+          "fixed": 1971200
+        },
+        "model_blocks": {
+          "fixed": 160
+        },
+        "inter_blocks": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": 10.0
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "interleave"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": "float8_e4m3fn"
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
           "fixed": 256
         },
         "model_dim": {
@@ -104,9 +3581,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -165,7 +3639,7 @@
           "scalar": null
         },
         "quant_dtype_a": {
-          "scalar": null
+          "scalar": "float8_e4m3fn"
         },
         "quant_dtype_a2": {
           "scalar": null
@@ -185,7 +3659,10 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
@@ -287,9 +3764,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -348,7 +3822,7 @@
           "scalar": null
         },
         "quant_dtype_a": {
-          "scalar": null
+          "scalar": "float8_e4m3fn"
         },
         "quant_dtype_a2": {
           "scalar": null
@@ -368,7 +3842,10 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
@@ -470,9 +3947,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -531,7 +4005,7 @@
           "scalar": null
         },
         "quant_dtype_a": {
-          "scalar": null
+          "scalar": "float8_e4m3fn"
         },
         "quant_dtype_a2": {
           "scalar": null
@@ -551,7 +4025,10 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
@@ -653,9 +4130,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -714,7 +4188,7 @@
           "scalar": null
         },
         "quant_dtype_a": {
-          "scalar": null
+          "scalar": "float8_e4m3fn"
         },
         "quant_dtype_a2": {
           "scalar": null
@@ -734,7 +4208,10 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
@@ -836,9 +4313,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -897,7 +4371,7 @@
           "scalar": null
         },
         "quant_dtype_a": {
-          "scalar": null
+          "scalar": "float8_e4m3fn"
         },
         "quant_dtype_a2": {
           "scalar": null
@@ -917,7 +4391,10 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
@@ -1019,9 +4496,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -1080,7 +4554,7 @@
           "scalar": null
         },
         "quant_dtype_a": {
-          "scalar": null
+          "scalar": "float8_e4m3fn"
         },
         "quant_dtype_a2": {
           "scalar": null
@@ -1100,7 +4574,10 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
@@ -1202,9 +4679,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -1263,7 +4737,7 @@
           "scalar": null
         },
         "quant_dtype_a": {
-          "scalar": null
+          "scalar": "float8_e4m3fn"
         },
         "quant_dtype_a2": {
           "scalar": null
@@ -1282,374 +4756,11 @@
         },
         "w2_global_scale": {
           "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.fused_moe@2",
-      "axes": {
-        "n_tokens": {
-          "fixed": 520
-        },
-        "model_dim": {
-          "fixed": 5120
-        },
-        "n_experts": {
-          "fixed": 385
-        },
-        "gate_up_rows": {
-          "fixed": 1280
-        },
-        "model_bytes": {
-          "fixed": 2560
-        },
-        "inter_bytes": {
-          "fixed": 320
-        },
-        "topk": {
-          "fixed": 7
-        },
-        "scale_batches": {
-          "fixed": 1
-        },
-        "gate_scale_rows": {
-          "fixed": 492800
-        },
-        "down_scale_rows": {
-          "fixed": 1971200
-        },
-        "model_blocks": {
-          "fixed": 160
-        },
-        "inter_blocks": {
-          "fixed": 24
         }
       },
-      "inputs": {
-        "hidden_states": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "w1": {
-          "tensor": {
-            "dtype": "float4_e2m1fn_x2"
-          }
-        },
-        "w2": {
-          "tensor": {
-            "dtype": "float4_e2m1fn_x2"
-          }
-        },
-        "topk_weight": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "topk_ids": {
-          "tensor": {
-            "dtype": "int32"
-          }
-        },
-        "expert_mask": {
-          "tensor": null
-        },
-        "activation": {
-          "scalar": 0
-        },
-        "quant_type": {
-          "scalar": 3
-        },
-        "doweight_stage1": {
-          "scalar": false
-        },
-        "w1_scale": {
-          "tensor": {
-            "dtype": "float8_e8m0fnu"
-          }
-        },
-        "w2_scale": {
-          "tensor": {
-            "dtype": "float8_e8m0fnu"
-          }
-        },
-        "a1_scale": {
-          "tensor": null
-        },
-        "a2_scale": {
-          "tensor": null
-        },
-        "block_size_M": {
-          "scalar": -1
-        },
-        "num_local_tokens": {
-          "tensor": null
-        },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
-        "dtype": {
-          "scalar": null
-        },
-        "hidden_pad": {
-          "scalar": 0
-        },
-        "intermediate_pad": {
-          "scalar": 0
-        },
-        "bias1": {
-          "tensor": null
-        },
-        "bias2": {
-          "tensor": null
-        },
-        "splitk": {
-          "scalar": 0
-        },
-        "swiglu_limit": {
-          "scalar": 10.0
-        },
-        "beta": {
-          "scalar": null
-        },
-        "linear_beta": {
-          "scalar": null
-        },
-        "gate_mode": {
-          "scalar": "interleave"
-        },
-        "ep_arena_handle": {
-          "scalar": 0
-        },
-        "ep_combine_input_offset": {
-          "scalar": 0
-        },
-        "ep_slot_stride_bytes": {
-          "scalar": 0
-        },
-        "ep_max_tokens_per_rank": {
-          "scalar": 0
-        },
-        "ep_world_size": {
-          "scalar": 0
-        },
-        "ep_combine_quant": {
-          "scalar": 0
-        },
-        "ep_source_token_map": {
-          "tensor": null
-        },
-        "output": {
-          "tensor": null
-        },
-        "quant_type_a": {
-          "scalar": null
-        },
-        "quant_dtype_a": {
-          "scalar": null
-        },
-        "quant_dtype_a2": {
-          "scalar": null
-        },
-        "herd_topk": {
-          "scalar": 0
-        },
-        "herd_routed_scaling_factor": {
-          "scalar": 1.0
-        },
-        "deterministic": {
-          "scalar": false
-        },
-        "w1_global_scale": {
-          "tensor": null
-        },
-        "w2_global_scale": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.fused_moe@2",
-      "axes": {
-        "n_tokens": {
-          "fixed": 560
-        },
-        "model_dim": {
-          "fixed": 5120
-        },
-        "n_experts": {
-          "fixed": 385
-        },
-        "gate_up_rows": {
-          "fixed": 1280
-        },
-        "model_bytes": {
-          "fixed": 2560
-        },
-        "inter_bytes": {
-          "fixed": 320
-        },
-        "topk": {
-          "fixed": 7
-        },
-        "scale_batches": {
-          "fixed": 1
-        },
-        "gate_scale_rows": {
-          "fixed": 492800
-        },
-        "down_scale_rows": {
-          "fixed": 1971200
-        },
-        "model_blocks": {
-          "fixed": 160
-        },
-        "inter_blocks": {
-          "fixed": 24
-        }
-      },
-      "inputs": {
-        "hidden_states": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "w1": {
-          "tensor": {
-            "dtype": "float4_e2m1fn_x2"
-          }
-        },
-        "w2": {
-          "tensor": {
-            "dtype": "float4_e2m1fn_x2"
-          }
-        },
-        "topk_weight": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "topk_ids": {
-          "tensor": {
-            "dtype": "int32"
-          }
-        },
-        "expert_mask": {
-          "tensor": null
-        },
-        "activation": {
-          "scalar": 0
-        },
-        "quant_type": {
-          "scalar": 3
-        },
-        "doweight_stage1": {
-          "scalar": false
-        },
-        "w1_scale": {
-          "tensor": {
-            "dtype": "float8_e8m0fnu"
-          }
-        },
-        "w2_scale": {
-          "tensor": {
-            "dtype": "float8_e8m0fnu"
-          }
-        },
-        "a1_scale": {
-          "tensor": null
-        },
-        "a2_scale": {
-          "tensor": null
-        },
-        "block_size_M": {
-          "scalar": -1
-        },
-        "num_local_tokens": {
-          "tensor": null
-        },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
-        "dtype": {
-          "scalar": null
-        },
-        "hidden_pad": {
-          "scalar": 0
-        },
-        "intermediate_pad": {
-          "scalar": 0
-        },
-        "bias1": {
-          "tensor": null
-        },
-        "bias2": {
-          "tensor": null
-        },
-        "splitk": {
-          "scalar": 0
-        },
-        "swiglu_limit": {
-          "scalar": 10.0
-        },
-        "beta": {
-          "scalar": null
-        },
-        "linear_beta": {
-          "scalar": null
-        },
-        "gate_mode": {
-          "scalar": "interleave"
-        },
-        "ep_arena_handle": {
-          "scalar": 0
-        },
-        "ep_combine_input_offset": {
-          "scalar": 0
-        },
-        "ep_slot_stride_bytes": {
-          "scalar": 0
-        },
-        "ep_max_tokens_per_rank": {
-          "scalar": 0
-        },
-        "ep_world_size": {
-          "scalar": 0
-        },
-        "ep_combine_quant": {
-          "scalar": 0
-        },
-        "ep_source_token_map": {
-          "tensor": null
-        },
-        "output": {
-          "tensor": null
-        },
-        "quant_type_a": {
-          "scalar": null
-        },
-        "quant_dtype_a": {
-          "scalar": null
-        },
-        "quant_dtype_a2": {
-          "scalar": null
-        },
-        "herd_topk": {
-          "scalar": 0
-        },
-        "herd_routed_scaling_factor": {
-          "scalar": 1.0
-        },
-        "deterministic": {
-          "scalar": false
-        },
-        "w1_global_scale": {
-          "tensor": null
-        },
-        "w2_global_scale": {
-          "tensor": null
-        }
-      }
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     }
   ],
   "language": "flydsl",

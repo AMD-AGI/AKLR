@@ -275,9 +275,9 @@ def attention(
 def routes(c: dict[str, Any], x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     """(experts [rows, 9], weights alike): each row's ROUTED experts by sigmoid score plus correction_bias,
     the lower index first among equals, weighed by their scores over the scores' sum times ROUTED_SCALE;
-    then the shared expert, the last, at weight 1. The router's logits are bf16.
+    then the shared expert, the last, at weight 1. The router's logits are fp32, as vLLM has them for GLM.
     """
-    scores = bf16(x @ c["router_weight"].float().T).sigmoid()
+    scores = (x @ c["router_weight"].float().T).sigmoid()
     biased = scores + c["correction_bias"].float()
     ids = torch.sort(biased, dim=-1, descending=True, stable=True).indices[:, :ROUTED]
     weights = scores.gather(-1, ids)

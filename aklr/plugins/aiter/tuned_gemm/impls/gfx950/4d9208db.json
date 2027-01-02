@@ -8,7 +8,7 @@
       "operator": "aiter.gemm_a16w16@1",
       "axes": {
         "m": {
-          "fixed": 6
+          "fixed": 64
         },
         "n": {
           "fixed": 2048
@@ -52,7 +52,10 @@
       "operator": "aiter.gemm_a16w16@1",
       "axes": {
         "m": {
-          "fixed": 12
+          "range": [
+            1,
+            16
+          ]
         },
         "n": {
           "fixed": 2048
@@ -90,13 +93,19 @@
         "out": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/m_1_16.json"
+      ]
     },
     {
       "operator": "aiter.gemm_a16w16@1",
       "axes": {
         "m": {
-          "fixed": 18
+          "range": [
+            17,
+            32
+          ]
         },
         "n": {
           "fixed": 2048
@@ -134,95 +143,10 @@
         "out": {
           "tensor": null
         }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
-          "fixed": 24
-        },
-        "n": {
-          "fixed": 2048
-        },
-        "k": {
-          "fixed": 2048
-        }
       },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
-          "fixed": 30
-        },
-        "n": {
-          "fixed": 2048
-        },
-        "k": {
-          "fixed": 2048
-        }
-      },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
+      "traces": [
+        "traces/m_17_32.json"
+      ]
     }
   ],
   "language": "flydsl",

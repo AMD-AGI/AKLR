@@ -54,7 +54,10 @@
       "operator": "aiter.gemm_a16w16@1",
       "axes": {
         "m": {
-          "fixed": 1030
+          "range": [
+            257,
+            512
+          ]
         },
         "n": {
           "fixed": 6288
@@ -92,7 +95,60 @@
         "out": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/m_257_512.json"
+      ]
+    },
+    {
+      "operator": "aiter.gemm_a16w16@1",
+      "axes": {
+        "m": {
+          "range": [
+            1025,
+            2048
+          ]
+        },
+        "n": {
+          "fixed": 6288
+        },
+        "k": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "A": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "B": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "otype": {
+          "scalar": null
+        },
+        "scale_a": {
+          "tensor": null
+        },
+        "scale_b": {
+          "tensor": null
+        },
+        "scale_c": {
+          "tensor": null
+        },
+        "out": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/m_1025_2048.json"
+      ]
     }
   ],
   "language": "flydsl",

@@ -10,7 +10,10 @@
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 72
+          "range": [
+            1,
+            16
+          ]
         },
         "n": {
           "fixed": 19360
@@ -54,13 +57,19 @@
         "persistent": {
           "scalar": false
         }
-      }
+      },
+      "traces": [
+        "traces/m_1_16.json"
+      ]
     },
     {
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 96
+          "range": [
+            17,
+            32
+          ]
         },
         "n": {
           "fixed": 19360
@@ -104,13 +113,19 @@
         "persistent": {
           "scalar": false
         }
-      }
+      },
+      "traces": [
+        "traces/m_17_32.json"
+      ]
     },
     {
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 108
+          "range": [
+            33,
+            64
+          ]
         },
         "n": {
           "fixed": 19360
@@ -154,13 +169,19 @@
         "persistent": {
           "scalar": false
         }
-      }
+      },
+      "traces": [
+        "traces/m_33_64.json"
+      ]
     },
     {
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 120
+          "range": [
+            65,
+            128
+          ]
         },
         "n": {
           "fixed": 19360
@@ -204,13 +225,19 @@
         "persistent": {
           "scalar": false
         }
-      }
+      },
+      "traces": [
+        "traces/m_65_128.json"
+      ]
     },
     {
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 180
+          "range": [
+            129,
+            256
+          ]
         },
         "n": {
           "fixed": 19360
@@ -254,57 +281,10 @@
         "persistent": {
           "scalar": false
         }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16_activation@1",
-      "axes": {
-        "m": {
-          "fixed": 192
-        },
-        "n": {
-          "fixed": 19360
-        },
-        "k": {
-          "fixed": 6144
-        }
       },
-      "inputs": {
-        "x": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "w": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "dtype": {
-          "scalar": "bfloat16"
-        },
-        "y": {
-          "tensor": null
-        },
-        "config": {
-          "scalar": null
-        },
-        "activation": {
-          "scalar": null
-        },
-        "skip_reduce": {
-          "scalar": false
-        },
-        "kernel_type": {
-          "scalar": "bandwidth_bound"
-        },
-        "persistent": {
-          "scalar": false
-        }
-      }
+      "traces": [
+        "traces/m_129_256.json"
+      ]
     }
   ],
   "language": "hip",

@@ -29,7 +29,9 @@ pluggable_layers/gate_linear/    对应 vllm/model_executor/layers/fused_moe/rou
 └── impls/、results/
 ```
 
-这个目录，以及它里面放 Python 文件的每个子目录，都要有一个 `__init__.py`，可以是空文件。没有它，框架找不到这个目录，也不会报错。
+这个目录，以及它里面放 Python 文件的每个子目录，都要有一个 `__init__.py`，里面至少写上两行许可证声明，空文件过不了 lint。没有它，框架找不到这个目录，也不会报错。
+
+还要在 [../PLUGIN_LIST.md](../PLUGIN_LIST.md) 第 1 节加一行，不加的话 lint 会报错。
 
 新增算子不需要修改这个目录以外的任何文件。
 

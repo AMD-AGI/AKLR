@@ -114,9 +114,6 @@
             "dtype": "int32"
           }
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -175,7 +172,7 @@
           "scalar": null
         },
         "quant_dtype_a": {
-          "scalar": null
+          "scalar": "float8_e4m3fn"
         },
         "quant_dtype_a2": {
           "scalar": null
@@ -195,7 +192,10 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     }
   ],
   "language": "flydsl",

@@ -45,7 +45,6 @@ _UNUSED = (
     "bias1",
     "bias2",
     "ep_source_token_map",
-    "quant_dtype_a",
     "quant_dtype_a2",
     "w1_global_scale",
     "w2_global_scale",
@@ -72,7 +71,32 @@ class _MoEDefinition(Definition):
             call["swiglu_limit"] = None
         if call["dtype"] == torch.bfloat16:
             call["dtype"] = None
+        if _has_activation_choice(call):  # the environment's where the call does not say
+            call["quant_dtype_a"] = _activation_dtype(call)
         return call
+
+
+def _has_activation_choice(call: dict[str, Any]) -> bool:
+    """Whether the server's settings choose the dtype of the activations."""
+    return bool(call["activation"] == Activation.SITUV2 or call["gate_mode"] == "interleave")
+
+
+def _activation_dtype(call: dict[str, Any]) -> torch.dtype | None:
+    """The dtype aiter quantizes the call's activations to."""
+    from aiter.fused_moe import resolve_activation_dtype
+
+    if call["quant_dtype_a"] is not None:
+        return call["quant_dtype_a"]  # type: ignore[no-any-return]  # a call's values have no type
+    x, w1 = call["hidden_states"], call["w1"]
+    return resolve_activation_dtype(  # type: ignore[no-any-return]  # aiter is not installed for lint
+        PER_1X32,
+        w1.dtype,
+        activation=call["activation"],
+        gate_mode=call["gate_mode"],
+        M=x.shape[0],
+        hidden_dtype=x.dtype,
+        gate_up_interleave=getattr(w1, "gate_up_interleave", None),
+    )
 
 
 def _zero(description: str) -> Scalar:
@@ -140,24 +164,17 @@ def _shape_matches(call: dict[str, Any]) -> bool:
 def _activation_matches(call: dict[str, Any]) -> bool:
     activation, mode = call["activation"], call["gate_mode"]
     limit = call["swiglu_limit"]
-    if activation == Activation.SITUV2:
-        if limit is not None or call["beta"] is None or call["linear_beta"] is None:
-            return False
-    elif activation != Activation.RELU2 and not (limit is None or limit > 0):
+    if activation == Activation.SITUV2 and (
+        limit is not None or call["beta"] is None or call["linear_beta"] is None
+    ):
+        return False
+    if call["quant_dtype_a"] is not None and not _has_activation_choice(call):
+        return False
+    if activation not in (Activation.SITUV2, Activation.RELU2) and not (limit is None or limit > 0):
         return False
 
-    from aiter.fused_moe import resolve_activation_dtype
-
     x, w1 = call["hidden_states"], call["w1"]
-    quantized = resolve_activation_dtype(
-        PER_1X32,
-        w1.dtype,
-        activation=activation,
-        gate_mode=mode,
-        M=x.shape[0],
-        hidden_dtype=x.dtype,
-        gate_up_interleave=getattr(w1, "gate_up_interleave", None),
-    )
+    quantized = _activation_dtype(call)
     if call["doweight_stage1"] and not _weights_first(call):
         return False
     if call["dtype"] is not None and quantized not in _FP16_OUTPUT.get(activation, ()):
@@ -182,7 +199,8 @@ def _activation_matches(call: dict[str, Any]) -> bool:
     if activation == Activation.RELU2:
         return mode == "separated"
     if mode == "interleave":
-        return quantized == torch.float8_e4m3fn
+        # not bf16: a kernel in fp8 is less exact. A w1 marked False has its gate rows before its up rows.
+        return quantized == torch.float8_e4m3fn and getattr(w1, "gate_up_interleave", None) is not False
     return activation == Activation.SILU or (
         (quantized == torch.float4_e2m1fn_x2) == (x.shape[0] >= SWIGLU_BF16_ROWS)
     )

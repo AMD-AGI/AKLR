@@ -387,7 +387,7 @@ aiter 做这次启动的 kernel 只支持一部分行数：8 卡上的 GLM-5.3 �
 
 linear 的权重在每一行的后面带有 vLLM 的 padding。experts 的权重按 vLLM 传给 aiter 的方式重新排列。cache 里的 KV 项是正态分布的。index key 是正态分布的值，再乘上它自己的、2 的幂的 scale，与层写入的方式相同。
 
-**路由（`ROUTE_LOGITS`）。** 有 experts 的层，流是正态分布的，只调整它在 router 各行张成的空间里的分量：每一行选中的 8 个 expert 是随机抽取的，它们的 logit 取在 `ROUTE_LOGITS` 的范围里，其他 expert 的 logit 是 0。这样做的原因：用正态分布的流算出的 256 个分数里，第 8 名和第 9 名经常只相差千分之一，比 bf16 的 router GEMM 的误差还小。一行如果因此被路由到另一个 expert，它的输出就完全不同，无法与 Reference 比较。
+**路由（`ROUTE_LOGITS`）。** 有 experts 的层，流是正态分布的，只调整它在 router 各行张成的空间里的分量：每一行选中的 8 个 expert 是随机抽取的，它们的 logit 取在 `ROUTE_LOGITS` 的范围里，其他 expert 的 logit 是 0。这样做的原因：用正态分布的流算出的 256 个分数里，第 8 名和第 9 名有时相差不到千分之一，router 的输入舍入到 bf16 就可能换掉其中一个。一行如果因此被路由到另一个 expert，它的输出就完全不同，无法与 Reference 比较。
 
 **cache 的两边各有一个全零的 block。** cache 放在一块更大的存储里，前后各多出一个 block（`_between_blocks`）。一次调用不能修改这两个 block。填充行的 slot 是 -1，正好落在前面的那个 block 里。
 

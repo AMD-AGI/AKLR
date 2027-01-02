@@ -272,7 +272,8 @@ class MlaDecodeFwdInitializer(Initializer):
     What an engine adds is here, not in the trace: the KV cache, of each size in CACHES_MB, or as large as
     the fullest step's requests need where that is more, every step a group of inputs in each; aiter's
     schedule, made as the engine makes it. The workload fixes heads, d_qk and d_v. q and the KV cache are
-    N(0, 1) in fp8, their scales 1; a request's entries are drawn from the whole cache.
+    N(0, 1) in fp8, their scales 1; a request's entries are drawn from the whole cache. A cp_rank the
+    workload leaves open is another with each seed.
     """
 
     def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
@@ -298,7 +299,10 @@ class MlaDecodeFwdInitializer(Initializer):
             else:
                 # the workload's dtype, None for one not passed; not written, its first
                 dtype[name] = written.dtype if isinstance(written, TensorValue) else arg.dtypes[0]
-        ranks, rank = scalars["cp_world_size"], scalars["cp_rank"]
+        ranks = scalars["cp_world_size"]
+        if "cp_rank" not in workload.inputs:
+            scalars["cp_rank"] = seed % ranks
+        rank = scalars["cp_rank"]
         generator = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
         entry_bytes = d_qk * torch.empty(0, dtype=dtype["kv_buffer"]).element_size()
         fullest = max(sum(_entries(kv, topk, ranks, rank) for _, kv in step) for _, topk, step in steps)

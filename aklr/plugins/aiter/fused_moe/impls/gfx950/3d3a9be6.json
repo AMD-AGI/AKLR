@@ -104,9 +104,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -185,13 +182,19 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
       "axes": {
         "n_tokens": {
-          "fixed": 4096
+          "range": [
+            2049,
+            4096
+          ]
         },
         "model_dim": {
           "fixed": 6144
@@ -287,9 +290,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -368,13 +368,19 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/n_tokens_2049_4096.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
       "axes": {
         "n_tokens": {
-          "fixed": 8192
+          "range": [
+            4097,
+            8192
+          ]
         },
         "model_dim": {
           "fixed": 6144
@@ -470,9 +476,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -551,13 +554,19 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/n_tokens_4097_8192.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
       "axes": {
         "n_tokens": {
-          "fixed": 16384
+          "range": [
+            8193,
+            16384
+          ]
         },
         "model_dim": {
           "fixed": 6144
@@ -653,9 +662,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -734,13 +740,19 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/n_tokens_8193_16384.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
       "axes": {
         "n_tokens": {
-          "fixed": 32768
+          "range": [
+            16385,
+            32768
+          ]
         },
         "model_dim": {
           "fixed": 6144
@@ -836,9 +848,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -917,13 +926,19 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/n_tokens_16385_32768.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
       "axes": {
         "n_tokens": {
-          "fixed": 65536
+          "range": [
+            32769,
+            65536
+          ]
         },
         "model_dim": {
           "fixed": 6144
@@ -1019,9 +1034,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -1100,7 +1112,10 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/n_tokens_32769_65536.json"
+      ]
     }
   ],
   "language": "flydsl",

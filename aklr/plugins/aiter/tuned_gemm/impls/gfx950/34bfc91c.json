@@ -10,7 +10,10 @@
       "operator": "aiter.gemm_a16w16@1",
       "axes": {
         "m": {
-          "fixed": 14
+          "range": [
+            1,
+            16
+          ]
         },
         "n": {
           "fixed": 128
@@ -48,13 +51,19 @@
         "out": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/m_1_16.json"
+      ]
     },
     {
       "operator": "aiter.gemm_a16w16@1",
       "axes": {
         "m": {
-          "fixed": 21
+          "range": [
+            17,
+            32
+          ]
         },
         "n": {
           "fixed": 128
@@ -92,7 +101,10 @@
         "out": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/m_17_32.json"
+      ]
     }
   ],
   "language": "triton",

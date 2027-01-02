@@ -10,7 +10,7 @@
       "operator": "aiter.gemm_a16w16@1",
       "axes": {
         "m": {
-          "fixed": 32
+          "fixed": 16384
         },
         "n": {
           "fixed": 7168

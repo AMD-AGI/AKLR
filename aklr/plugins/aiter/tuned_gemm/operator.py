@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from collections.abc import Mapping
 from typing import Any
 
 import torch
@@ -20,13 +21,23 @@ n = Axis(name="n", description="output columns")
 k = Axis(name="k", description="reduction length")
 
 
+class _GemmDefinition(Definition):
+    """An otype of A's dtype, which sglang writes, is the default."""
+
+    def bind(self, args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> dict[str, Any]:
+        call = super().bind(args, kwargs)
+        if call["otype"] == call["A"].dtype:
+            call["otype"] = None
+        return call
+
+
 @aiter_op(target="gemm_a16w16", op_version=1, version=">=0.1.30", path="aiter/tuned_gemm.py")
 class GemmA16W16(Operator):
     """aiter's 16-bit GEMM, the one tgemm.mm calls, on operands of one dtype, out of theirs or float32."""
 
     name = "aiter.gemm_a16w16@1"
     requires = {"aiter": ">=0.1.30"}
-    definition = Definition(
+    definition = _GemmDefinition(
         description=(
             "out = A @ B.T + bias, A, B and bias of one 16-bit dtype, out of theirs or float32, every tensor"
             " contiguous. aiter's function takes more, which is left to aiter (supports): A of more than two"
