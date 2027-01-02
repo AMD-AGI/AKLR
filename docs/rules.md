@@ -45,6 +45,7 @@
 | 声明里的名字和版本，以及 Operator 的 `requires`，直接写成字符串，不要拼接或计算 | lint 只读代码，不运行，算出来的值它读不到 | lint：`check_plugin_sources.py` |
 | Operator 的 `name` 在整个仓库里不重复 | | `static_check` |
 | Baseline 和 Reference 的 `run`，参数和 Operator 的输入相同。Initializer 的 `generate` 接收两个参数：workload 和随机种子 | 评测按这些参数来调用 | `static_check`（`SignaturesMatchTheInputs`） |
+| Initializer 的 `generate` 没有 GPU 也能运行完，生成的输入除了值以外都与有 GPU 时相同，也不随 seed 变化 | 提前编译用它生成输入，没有 GPU，用 seed 0。见 [../aklr/core/README.md](../aklr/core/README.md) 第 2.6 节 | CI 构建 wheel 时，以及 CI 的评测（`AKLR_DISABLE_JIT=1`） |
 | 所有输出，以及函数会改写的输入，都标 `mutable=True` | 只有标了的张量，才会和正确答案比较 | 输出：加载 Operator 时。输入：人工 |
 | 必须传的输入，写在可以不传的输入前面 | Python 不允许 `f(a=None, b)` 这样的参数顺序 | `static_check`（`RequiredInputsComeFirst`） |
 | kernel 处理不了的调用，`supports` 返回 `False` | 例如张量在内存里不连续。返回 `False` 后，这次调用由引擎自己的代码处理 | 人工 |

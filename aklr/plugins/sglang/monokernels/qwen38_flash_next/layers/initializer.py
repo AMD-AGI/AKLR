@@ -111,6 +111,8 @@ class _LayerInitializer(Initializer):
                 steps.append(
                     held | self._step(requests, len(steps)) | {"hidden_states": self._streams(rows, held)}
                 )
+        if not torch.cuda.is_available():  # compiling ahead, without one, reads no values
+            return [{name: step[name] for name in self.definition.inputs} for step in steps]
         settled = self._settled(steps)
         return [
             {name: (step | {"hidden_states": streams})[name] for name in self.definition.inputs}
@@ -326,6 +328,8 @@ class Qwen38QsaLayerInitializer(_LayerInitializer):
         for name, size in (("key_cache", KEY), ("value_cache", VALUE)):
             shape, dtype = (n["kv_slots"], n["kv_heads"], n["head_dim"]), self.dtypes[name]
             made[name] = torch.empty(shape, dtype=dtype)
+            if not torch.cuda.is_available():  # compiling ahead, without one, reads no values
+                continue
             for part in made[name].split(AT_ONCE):
                 part.copy_(torch.randn(part.shape, generator=self.generator) * size)
         if "index_keys" in self.definition.inputs:
