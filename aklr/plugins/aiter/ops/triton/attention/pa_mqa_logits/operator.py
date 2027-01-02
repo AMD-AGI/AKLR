@@ -27,6 +27,8 @@ safe_chunks = Axis(name="safe_chunks", description="entries of the variable-cont
 n_ctas = Axis(name="n_ctas", description="workgroups of the persistent schedule")
 cta_fields = Axis(name="cta_fields", description="values per persistent workgroup")
 
+SCHEDULE_FIELDS = 4
+
 
 def _power_of_two(value: int) -> bool:
     return value >= 1 and value == 1 << (int(value).bit_length() - 1)
@@ -94,7 +96,9 @@ class Fp8PagedMqaLogits(Operator):
             "PersistentSchedule": Tensor(
                 shape=(n_ctas, cta_fields),
                 dtypes=(torch.int32,),
-                description="row, chunk, chunk count and context length per persistent workgroup",
+                description="aiter's split of the work: a query row, its first chunk, its chunks and its"
+                " context length per workgroup, the lengths those of context_lens. A kernel with a split of"
+                " its own may ignore it",
                 optional=True,
             ),
         },
@@ -112,21 +116,25 @@ class Fp8PagedMqaLogits(Operator):
         kernels here take their pointers alone, and the cache 16-byte aligned: aiter views its scales as
         FP32, and the fingerprint knows no finer alignment.
         """
-        if (
-            not super().supports(call)
-            or call["VarCtxSchedule"] is not None
-            or call["PersistentSchedule"] is not None
-        ):
+        if not super().supports(call) or call["VarCtxSchedule"] is not None:
             return False
         q, cache, weights = call["q_fp8"], call["kv_cache"], call["weights"]
         requests, queries, heads, dim = q.shape
         block, width = cache.shape[1], cache.shape[3]
         count, length = call["out_logits"].shape
-        chunk, splits = call["ChunkK"], call["SplitKV"]
+        chunk, splits, schedule = call["ChunkK"], call["SplitKV"], call["PersistentSchedule"]
         tensors = [t for t in call.values() if isinstance(t, torch.Tensor)]
         return (
             (requests * queries >= 1 or splits is not None)
             and (splits is None or splits >= 1)
+            and (
+                schedule is None
+                or (
+                    schedule.shape[1] == SCHEDULE_FIELDS
+                    and len(schedule) >= requests * queries >= 1
+                    and len(schedule) % queries == 0
+                )
+            )
             and (call["WavePerEU"] is not None or splits is not None)
             and count >= requests * queries
             and _power_of_two(heads)
