@@ -2,7 +2,7 @@
 
 CI 检查每个 PR，并在合入之后评测 kernel、写回结果文件。
 
-已经实现的有 lint、改动检查、静态检查、tests，以及 aiter、SGLang 和 vLLM 的评测。端到端和巡检还没有实现。
+已经实现的有 lint、改动检查、静态检查、tests，aiter、SGLang 和 vLLM 的评测，以及端到端。巡检还没有实现。
 
 ## 1 总览
 
@@ -57,6 +57,8 @@ flowchart LR
 - `result`：汇总 `publish` 以外的全部 job，有一个失败或被取消，它就失败。
 - 改动检查：在另一个 workflow 里，单独运行，只提醒 reviewer，见第 3 节。
 
+端到端也在另一个 workflow 里，只手动运行，见第 6 节。
+
 什么时候运行到哪一步：
 
 | 什么时候 | 运行什么 |
@@ -69,7 +71,6 @@ flowchart LR
 
 还没有实现的：
 
-- 端到端：PR 打上标签 `ci:e2e` 之后运行，也定时运行，见第 6 节。
 - 巡检：定时检查仓库里已有的 kernel 和结果文件，找出有问题的，清理不再有用的。
 
 ## 2 lint（已实现）
@@ -276,25 +277,26 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 | 给一个 task 安装工具 | 加一个 `.github/actions/setup-<工具>`，并在 `reusable-plugin.yaml` 里加一步调用它 |
 | 增加一个 plugin 或一种型号 | `.github/scripts/plugin_ci.py` 的 `PLUGINS` 或 `RUNNERS` |
 
-## 6 端到端（未实现）
+## 6 端到端（已实现）
 
-端到端把 AKLR 接进 SGLang 和 vLLM，运行真实的模型。打开和关闭 AKLR 各运行一次，比较速度和精度。
+端到端用真实的模型，比较打开和关闭 AKLR 的速度和精度。怎么测、测哪些模型，见 [../benchmarks/README.md](../benchmarks/README.md)。
 
-- 定时运行：运行全部重点模型，跟踪整体的性能。
-- PR 打了 `ci:e2e` 时运行什么，还没有定。
+它定义在 `.github/workflows/e2e-perf-ci.yaml`，只手动运行：在 Actions 页面选它，点 “Run workflow”，先选分支，再填要测的配置。它在左边的名字现在是 `main` 上的 `AKLR-e2e-perf-ci`。
 
-重点模型：
+- `configs` 填 `benchmarks/configs` 下的目录或文件，用空格隔开，例如 `qwen38-flash-next glm53/vllm`。不填就是全部，要十几个小时。
+- 可以在任何分支上运行，测的是那个分支的代码。
 
-| 模型 | HF 名字 |
-|---|---|
-| GLM-5.2 | `zai-org/GLM-5.2` |
-| GLM-5.3 | `zai-org/GLM-5.3` |
-| DeepSeek-V4 Flash | `deepseek-ai/DeepSeek-V4-Flash` |
-| DeepSeek-V4.1 Flash | `deepseek-ai/DeepSeek-V4.1-Flash` |
-| Kimi-K3 | `moonshotai/Kimi-K3` |
-| Kimi-K3.1 | `moonshotai/Kimi-K3.1-Pro` |
-| Muse | `meta-models/Muse-Spark-Open-816B-A42B` |
-| MiniMax-M3 | `MiniMaxAI/MiniMax-M3` |
+| 步骤 | 做什么 | 在哪里运行 |
+|---|---|---|
+| `plan` | 列出配置，每个配置一个 job | GitHub 的机器 |
+| `measure` | 在框架的镜像里安装 AKLR，运行一个配置 | `aklr-gpu-mi355x`，占用一整台机器 |
+| `dashboard` | 用这次和以前的结果生成看板，是一个 artifact。下载后解压，打开 `index.html` | GitHub 的机器 |
+| `publish` | 把 `result.json` 存到分支 `site-data` 的 `benchmarks/<运行的编号>/` 下。只在 main 和 `refactor/main` 上运行 | GitHub 的机器 |
+
+- 同时最多用两台机器，其余的留给评测。
+- 一个配置失败，不影响其他配置。
+- 权重从机器上的 `/mnt/hf_cache` 读取，不下载。
+- TODO：`refactor/main` 进入 `main` 之后，把文件名改成 `benchmarks.yaml`，把看板发布到 GitHub Pages。现在 GitHub 只能手动运行 `main` 上也有的文件名，Pages 上是 `main` 的看板。
 
 ## 7 合入的规则
 
@@ -312,6 +314,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 | `workflows/reusable-plugin.yaml` | 一个 plugin 从 `build wheel` 到 `speed` 的步骤，`ci.yaml` 对每个 plugin 调用一次。单独一个文件，是因为 `needs` 只能等一个 matrix 的全部 job，写在一起，plugin 之间就要互相等 |
 | `workflows/reusable-build-wheel.yaml` | 构建 wheel。单独一个文件，是为了以后的端到端和发布也能调用 |
 | `workflows/change-check.yaml` | 改动检查 |
+| `workflows/e2e-perf-ci.yaml` | 端到端 |
 | `actions/setup-torch-cpu` | 在 GitHub 的机器上安装 Python 和 CPU 版的 torch |
 | `actions/setup-aiter` | 安装 `stack.json` 指定的 aiter |
 | `actions/setup-rocjitsu` | 安装 `race` 和 `waitcheck` 用的工具 |
@@ -345,8 +348,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 ## 9 还没有定的
 
-- 标签 `ci:e2e` 的名字。
-- PR 打了 `ci:e2e` 时运行什么。
+- 端到端要不要定时运行，PR 上要不要运行。
 - `aklr/plugins/aiter` 下的 kernel 要不要在 SGLang 和 vLLM 的镜像里也评测。要评测的话，会有三份结果，怎么存，运行时用哪一份。
 - tests 只在一个镜像里运行时，vLLM plugin 的测试会因为没有安装 vLLM 而被跳过。这部分测试在哪里运行，还没有定。
 - 哪些检查必须通过才能合入。

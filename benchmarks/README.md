@@ -13,6 +13,8 @@
 
 ## 1 运行
 
+CI 里怎么运行，见 [../docs/ci.md](../docs/ci.md) 第 6 节。下面是自己在机器上运行。
+
 在框架的镜像里运行，镜像是 [../stack.json](../stack.json) 里的 `sglang_image` 或 `vllm_image`。
 
 先在仓库根目录安装。vLLM 用镜像自带的 aiter，只要最后一条：

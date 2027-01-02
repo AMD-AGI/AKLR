@@ -1,0 +1,216 @@
+name: benchmarks
+run-name: benchmarks of ${{ inputs.configs || 'all models' }}
+
+# See docs/ci.md, section 6
+# TODO: rename this file to benchmarks.yaml once refactor/main is main. GitHub runs by hand only what main has a
+# file of the same name for, and main has this one.
+on:
+  workflow_dispatch:
+    inputs:
+      configs:
+        description: >-
+          Directories or files in benchmarks/configs, separated by spaces, such as qwen38-flash-next or glm53/vllm.
+          Empty for all
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # for pipefail
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      configs: ${{ steps.configs.outputs.configs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: list the configurations
+        id: configs
+        working-directory: benchmarks/configs
+        env:
+          CONFIGS: ${{ inputs.configs }}
+        run: |
+          read -ra paths <<< "$CONFIGS"
+          find "${paths[@]:-.}" -name '*.yaml' | sed 's|^\./||' | sort -u | jq -nRc --slurpfile stack ../../stack.json '
+            {mi300x: "gfx942", mi355x: "gfx950"} as $archs |
+            [inputs | . as $file | split("/") as [$model, $framework, $machine, $name] |
+              $stack[0][$framework + "_image"] as $images |
+              {$file, $framework, $machine, name: (gsub("/"; ".") | rtrimstr(".yaml")),
+                program: ($name | split(".")[1] | gsub("-"; "_")),
+                image: ($images | if type == "object" then .[$archs[$machine]] else . end)}]
+          ' > "$RUNNER_TEMP/configs.json"
+          jq -r '.[].name' "$RUNNER_TEMP/configs.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "configs=$(cat "$RUNNER_TEMP/configs.json")" >> "$GITHUB_OUTPUT"
+
+  measure:
+    name: ${{ matrix.name }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 2  # leaves machines for ci.yaml, which uses the same ones
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.configs) }}
+    runs-on: aklr-gpu-${{ matrix.machine }}
+    timeout-minutes: 1440
+    container:
+      image: ${{ matrix.image }}
+      options: >-
+        --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+        --volume /mnt/hf_cache:/mnt/hf_cache:ro
+    env:
+      # git refuses a checkout of another user
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: '*'
+    steps:
+      - name: check that the machine has the weights and that no one is on its GPUs
+        run: |
+          compgen -G '/mnt/hf_cache/models--*' > /dev/null || { echo '::error::/mnt/hf_cache has no models'; exit 1; }
+          shopt -s nullglob
+          for file in /sys/class/drm/card*/device/mem_info_vram_used; do
+            used=$(($(< "$file") / 1024 ** 2))
+            if ((used > 2048)); then
+              echo "::error::$file: $used MiB are in use, so someone is on this GPU. Run the job again later."
+              exit 1
+            fi
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # GitHub's HOME outlives the job
+      - name: give the job a HOME of its own
+        run: echo "HOME=$(mktemp -d)" >> "$GITHUB_ENV"
+      # the image's is too old, see reusable-plugin.yaml
+      - name: install aiter
+        uses: ./.github/actions/setup-aiter
+        if: matrix.framework == 'sglang'
+      - name: install AKLR
+        run: python3 -m pip install --no-deps -e .  # keeps the image's versions
+      - name: install the programs that send the requests
+        run: |
+          python3 -m pip install uv
+          uv venv --python 3.12 "$HOME/clients"
+          uv pip install --python "$HOME/clients/bin/python3" -r benchmarks/requirements.txt
+      # Some models of the shared cache lack refs/main, without which they are not found offline
+      - name: link the weights
+        run: |
+          mkdir "$HOME/hf"
+          for model in /mnt/hf_cache/models--*; do
+            link=$HOME/hf/$(basename "$model")
+            if [[ -e $model/refs/main ]]; then
+              ln -s "$model" "$link"
+            elif [[ -d $model/snapshots ]]; then
+              mkdir -p "$link/refs"
+              ln -s "$model/snapshots" "$model/blobs" "$link"
+              printf %s "$(ls -t "$model/snapshots" | head -1)" > "$link/refs/main"
+            fi
+          done
+      - name: measure
+        env:
+          PROGRAM: ${{ matrix.program }}
+          CONFIG: ${{ matrix.file }}
+          HF_HUB_OFFLINE: 1
+          AKLR_LOG_LEVEL: INFO
+        run: |
+          export HF_HUB_CACHE=$HOME/hf PATH=$PATH:$HOME/clients/bin  # last: it has a python3 too
+          python3 "benchmarks/$PROGRAM.py" --config "benchmarks/configs/$CONFIG" --out results
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-${{ matrix.name }}
+          path: results/
+          retention-days: 90
+
+  dashboard:
+    needs: measure
+    if: ${{ !cancelled() && needs.measure.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # when the kernels' results last changed
+          persist-credentials: false
+      - uses: ./.github/actions/setup-torch-cpu
+      - name: install AKLR
+        run: python -m pip install -e .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-*
+          path: results
+      - name: get the results of earlier runs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: site-data
+          path: results/earlier
+          sparse-checkout: benchmarks
+          persist-credentials: false
+      - name: build the dashboard
+        run: |
+          rm -rf "results/earlier/benchmarks/$GITHUB_RUN_ID"  # this run's, if it is run again
+          python benchmarks/perf_kernel.py --out results/kernels
+          python benchmarks/dashboard/build.py --results results --out site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: site
+        with:
+          name: dashboard
+          path: site/
+          retention-days: 90
+      - name: link to the dashboard
+        env:
+          URL: ${{ steps.site.outputs.artifact-url }}
+        run: echo "[The dashboard](${URL}). Unzip it and open index.html." >> "$GITHUB_STEP_SUMMARY"
+
+  # Every result.json goes to the branch site-data, as benchmarks/<run>/result-<configuration>/result.json
+  publish:
+    needs: measure
+    if: >-
+      !cancelled() && needs.measure.result != 'skipped' &&
+      contains(fromJSON('["refs/heads/main", "refs/heads/refactor/main"]'), github.ref)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: kernel-perf-bot
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: site-data
+          sparse-checkout: benchmarks
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-*
+          path: ${{ runner.temp }}/results
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: bot
+        with:
+          app-id: ${{ secrets.AKLR_BOT_APP_ID }}
+          private-key: ${{ secrets.AKLR_BOT_PRIVATE_KEY }}
+          permission-contents: write
+      - name: commit and push them
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT: ${{ steps.bot.outputs.app-slug }}[bot]
+        run: |
+          cd "$RUNNER_TEMP/results"
+          install -d "$GITHUB_WORKSPACE/benchmarks/$GITHUB_RUN_ID"
+          cp --parents */result.json "$GITHUB_WORKSPACE/benchmarks/$GITHUB_RUN_ID"
+          cd "$GITHUB_WORKSPACE"
+          git add benchmarks
+          git diff --cached --quiet && exit 0  # the job is run again
+          git config user.name "$BOT"
+          git config user.email "$(gh api "users/$BOT" --jq .id)+$BOT@users.noreply.github.com"
+          git commit --quiet --message "benchmarks: results of run $GITHUB_RUN_ID"
+          gh auth setup-git
+          # others write to the branch too
+          for _ in 1 2 3; do
+            git push origin HEAD:refs/heads/site-data && exit 0
+            git pull --quiet --rebase origin site-data
+          done
+          exit 1
