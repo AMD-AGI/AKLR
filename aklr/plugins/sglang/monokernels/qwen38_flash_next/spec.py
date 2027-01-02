@@ -188,20 +188,40 @@ def index_step(layer_id: int, forward_batch: Any) -> Any:
     so there they are made anew, by sglang's own code for the graphs of a pool without fused kernels.
     """
     step = get_qsa_indexer_metadata(get_attn_backend(), layer_id, forward_batch)
-    if step.is_cuda_graph:
-        return step
-    backend, rows, empty = qsa_backend(), len(step.sequence_lengths), step.sequence_lengths.new_empty
-    page = step.token_to_kv_pool.qsa_compressed_page_size * step.compress_ratio
-    step = msgspec.structs.replace(
-        step,
-        is_cuda_graph=True,
-        graph_ring_group_locs=empty(rows, step.compress_ratio),
-        graph_write_locs=empty(rows),
-        graph_compressed_page_table=empty(rows, backend.req_to_token.shape[1] // page),
-        graph_compressed_lengths=empty(rows),
-    )
-    backend._update_qsa_cuda_graph_metadata(step, step.req_pool_indices)
+    if not step.is_cuda_graph:
+        backend, rows, empty = qsa_backend(), len(step.sequence_lengths), step.sequence_lengths.new_empty
+        page = step.token_to_kv_pool.qsa_compressed_page_size * step.compress_ratio
+        step = msgspec.structs.replace(
+            step,
+            is_cuda_graph=True,
+            graph_ring_group_locs=empty(rows, step.compress_ratio),
+            graph_write_locs=empty(rows),
+            graph_compressed_page_table=empty(rows, backend.req_to_token.shape[1] // page),
+            graph_compressed_lengths=empty(rows),
+        )
+        backend._update_qsa_cuda_graph_metadata(step, step.req_pool_indices)
+    _give_waiting_keys_room(step)
     return step
+
+
+def _give_waiting_keys_room(step: Any) -> None:
+    """Keeps the index keys that wait for their block in a ring of two blocks a request: in sglang 1.0.0's, of
+    one, a verify step writes over keys it has yet to take the mean of. models/qwen38_flash_next/qsa/layer.py
+    has a copy of this for the prefill, whose last keys a verify step reads: change both.
+    """
+    pool, ratio = step.token_to_kv_pool, step.compress_ratio
+    places = 2 * ratio
+    size = pool.qsa_num_request_slots * places
+    if len(pool.qsa_rope_position_buffer) != size:  # at the first call, which is before any capture
+        pool.qsa_rope_position_buffer = pool.qsa_rope_position_buffer.new_zeros(size, 3)
+        pool.qsa_key_state_buffer_pool = [
+            keys.new_zeros(size, *keys.shape[1:]) for keys in pool.qsa_key_state_buffer_pool
+        ]
+    tokens = step.decode_logical_positions  # each row's place in its context
+    back = torch.arange(ratio - 1, -1, -1, device=tokens.device)
+    block = step.graph_ring_group_locs
+    block.copy_(step.req_pool_indices[:, None] * places + (tokens[:, None] - back) % places)
+    step.pending_ring_slots.copy_(block[:, -1])
 
 
 def attention_state(layer: Any, positions: torch.Tensor, forward_batch: Any, step: Any) -> dict[str, Any]:

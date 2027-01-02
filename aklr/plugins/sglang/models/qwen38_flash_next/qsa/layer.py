@@ -420,6 +420,8 @@ def _give_waiting_keys_room(layer_id: int, step: Any, tokens: torch.Tensor) -> N
 
     The slots are tensors that every layer reads, and sglang's own code, and that sglang makes anew for each
     step, a graph's before each replay. So the first sparse layer of a model sets them for all.
+
+    monokernels/qwen38_flash_next/spec.py has a copy of this for mono's steps: change both.
     """
     pool, ratio = step.token_to_kv_pool, step.compress_ratio
     is_first = pool.get_qsa_key_state_buffer(layer_id) is pool.qsa_key_state_buffer_pool[0]

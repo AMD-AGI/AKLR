@@ -17,6 +17,7 @@ it and answer its Check questions for the change.
 | Do not change an operator to fit a kernel | [cases/operator_changed_to_fit_kernel.md](cases/operator_changed_to_fit_kernel.md) |
 | Do not hide a slow fallback inside a kernel | [cases/slow_fallback_inside_kernel.md](cases/slow_fallback_inside_kernel.md) |
 | Do not call the reference or the baseline from a kernel | [cases/kernel_calls_reference_or_baseline.md](cases/kernel_calls_reference_or_baseline.md) |
+| Do not fix a model in one of its two places only | [cases/fixed_in_models_not_in_mono.md](cases/fixed_in_models_not_in_mono.md) |
 
 ## Add a case
 
