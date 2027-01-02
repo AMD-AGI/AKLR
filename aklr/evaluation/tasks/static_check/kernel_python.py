@@ -24,6 +24,8 @@ PROCESS_WIDE_BUILTINS = (
     *("open", "print", "input", "breakpoint", "exit", "quit"),
     *("eval", "exec", "compile", "__import__", "globals", "vars"),
 )
+# what an engine replaces in another library when it is imported, as sglang does
+REPLACED = ("triton.next_power_of_2",)
 
 
 class SourcesParse(KernelCheck):
@@ -82,6 +84,23 @@ class LeavesTheProcessAsItWas(KernelCheck):
             yield from (f"{path}:{line}: {what}" for line, what in sorted(set(_process_wide(tree))))
 
 
+class NamesNothingReplaced(KernelCheck):
+    """The sources name nothing of REPLACED, and define such a function themselves: the kernel compiled
+    ahead is another than the one compiled where the engine is imported.
+    """
+
+    def check(self, kernel: Kernel, operator: type[Operator]) -> Iterator[str]:
+        for path, tree in _trees(kernel).items():
+            imported = _imported(tree)
+            named = {
+                (node.lineno, name)
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Attribute | ast.Name)
+                and (name := _dotted(node, imported)) in REPLACED
+            }
+            yield from (f"{path}:{line}: names {name}" for line, name in sorted(named))
+
+
 @functools.lru_cache(maxsize=64)  # every rule asks for the same few
 def _parse(source: str) -> ast.Module | SyntaxError:
     try:
@@ -110,12 +129,7 @@ def _imports(tree: ast.Module) -> Iterator[tuple[int, str]]:
 
 
 def _process_wide(tree: ast.Module) -> Iterator[tuple[int, str]]:
-    imported: dict[str, str] = {}  # a name an import gives another thing -> the thing, such as t -> torch
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported |= {alias.asname: alias.name for alias in node.names if alias.asname}
-        elif isinstance(node, ast.ImportFrom) and not node.level:
-            imported |= {alias.asname or alias.name: f"{node.module}.{alias.name}" for alias in node.names}
+    imported = _imported(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Global | ast.Nonlocal):
             yield node.lineno, f"a {type(node).__name__.lower()} statement"
@@ -126,6 +140,17 @@ def _process_wide(tree: ast.Module) -> Iterator[tuple[int, str]]:
             is_builtin = called.removeprefix("builtins.") in PROCESS_WIDE_BUILTINS
             if is_builtin or called.startswith(PROCESS_WIDE):
                 yield node.lineno, f"calls {called}"
+
+
+def _imported(tree: ast.Module) -> dict[str, str]:
+    """A name an import gives another thing -> the thing, such as t -> torch."""
+    imported: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {alias.asname: alias.name for alias in node.names if alias.asname}
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            imported |= {alias.asname or alias.name: f"{node.module}.{alias.name}" for alias in node.names}
+    return imported
 
 
 def _dotted(node: ast.expr, imported: dict[str, str]) -> str | None:

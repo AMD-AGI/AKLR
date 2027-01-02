@@ -85,6 +85,9 @@ REJECTED = {  # what static_check says of a kernel -> the kernel
     + HEAD
     + "    importlib.import_module('aiter')\n    return a + b\n",
     "a global statement": "CALLS = 0\n" + HEAD + "    global CALLS\n    CALLS += 1\n    return a + b\n",
+    "names triton.next_power_of_2": "from triton import next_power_of_2 as power\n"
+    + HEAD
+    + "    return a + b + power(2)\n",
 }
 HIP_REJECTED = {  # what it says of a hip kernel -> the kernel
     "TORCH_LIBRARY other than as": HIP_SOURCE.replace(
