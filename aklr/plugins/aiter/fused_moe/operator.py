@@ -71,9 +71,14 @@ class _MoEDefinition(Definition):
             call["swiglu_limit"] = None
         if call["dtype"] == torch.bfloat16:
             call["dtype"] = None
-        if call["activation"] == Activation.SITUV2:  # by the environment where the call does not say
+        if _has_activation_choice(call):  # the environment's where the call does not say
             call["quant_dtype_a"] = _activation_dtype(call)
         return call
+
+
+def _has_activation_choice(call: dict[str, Any]) -> bool:
+    """Whether the server's settings choose the dtype of the activations."""
+    return bool(call["activation"] == Activation.SITUV2 or call["gate_mode"] == "interleave")
 
 
 def _activation_dtype(call: dict[str, Any]) -> torch.dtype | None:
@@ -159,10 +164,11 @@ def _shape_matches(call: dict[str, Any]) -> bool:
 def _activation_matches(call: dict[str, Any]) -> bool:
     activation, mode = call["activation"], call["gate_mode"]
     limit = call["swiglu_limit"]
-    if activation == Activation.SITUV2:
-        if limit is not None or call["beta"] is None or call["linear_beta"] is None:
-            return False
-    elif call["quant_dtype_a"] is not None:
+    if activation == Activation.SITUV2 and (
+        limit is not None or call["beta"] is None or call["linear_beta"] is None
+    ):
+        return False
+    if call["quant_dtype_a"] is not None and not _has_activation_choice(call):
         return False
     if activation not in (Activation.SITUV2, Activation.RELU2) and not (limit is None or limit > 0):
         return False
@@ -193,9 +199,8 @@ def _activation_matches(call: dict[str, Any]) -> bool:
     if activation == Activation.RELU2:
         return mode == "separated"
     if mode == "interleave":
-        # a w1 marked False has its gate rows before its up rows
-        interleaved = getattr(w1, "gate_up_interleave", None) is not False
-        return interleaved and quantized in (torch.bfloat16, torch.float8_e4m3fn)
+        # not bf16: a kernel in fp8 is less exact. A w1 marked False has its gate rows before its up rows.
+        return quantized == torch.float8_e4m3fn and getattr(w1, "gate_up_interleave", None) is not False
     return activation == Activation.SILU or (
         (quantized == torch.float4_e2m1fn_x2) == (x.shape[0] >= SWIGLU_BF16_ROWS)
     )
