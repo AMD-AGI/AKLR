@@ -106,9 +106,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -187,7 +184,10 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
@@ -289,9 +289,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -370,7 +367,10 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     },
     {
       "operator": "aiter.fused_moe@2",
@@ -472,9 +472,6 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
-          "scalar": 0
-        },
         "dtype": {
           "scalar": null
         },
@@ -553,7 +550,10 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/sorting_policies.json"
+      ]
     }
   ],
   "language": "flydsl",

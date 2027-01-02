@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+import json
+from pathlib import Path
 from typing import Any
 
 import torch
 
 from aklr.core.operator import FixedValue, Initializer, ScalarValue, Tensor, TensorValue, Workload
 from aklr.plugins.aiter.fused_moe.reference import Activation, flat_scales
+
+EXPERTS = ("w1", "w2", "w1_scale", "w2_scale")
 
 
 def _scales(
@@ -28,21 +32,45 @@ def _scales(
 
 
 class FusedMoEInitializer(Initializer):
-    """Draw packed experts, finite block scales and distinct global expert IDs per token."""
+    """Draw packed experts, finite block scales and distinct global expert IDs per token.
+
+    One group for a workload fixed in full. Else one for each point of its traces, files beside this one,
+    all with the same experts. A point gives each axis written as a range and each scalar left out, such as
+    {"n_tokens": 577, "moe_sorting_dispatch_policy": 2}.
+    """
 
     def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
         gen = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
+        traces = [json.loads((Path(__file__).parent / trace).read_text()) for trace in workload.traces]
+        groups: list[dict[str, Any]] = []
+        for point in [point for trace in traces for point in trace] or [{}]:
+            experts = {name: groups[0][name] for name in EXPERTS} if groups else {}
+            groups.append(self._group(workload, point, experts, gen))
+        return groups
+
+    def _group(
+        self, workload: Workload, point: dict[str, Any], drawn: dict[str, Any], gen: torch.Generator
+    ) -> dict[str, Any]:
+        """The inputs at a point, those in drawn taken as they are."""
         dims = {k: v.size for k, v in workload.axes.items() if isinstance(v, FixedValue)}
         call: dict[str, Any] = {
             k: v.value if isinstance(v, ScalarValue) else None for k, v in workload.inputs.items()
         }
+        for k, v in point.items():
+            (dims if k in workload.axes else call)[k] = v
+        call |= drawn
         experts = dims["n_experts"]
         total = dims.get("global_experts", experts)
         width = dims["model_dim"]
         flat = flat_scales(call["activation"], call["gate_mode"])
         for name, arg in self.definition.inputs.items():
-            value = workload.inputs[name]
-            if not isinstance(arg, Tensor) or not isinstance(value, TensorValue) or value.dtype is None:
+            value = workload.inputs.get(name)
+            if (
+                name in drawn
+                or not isinstance(arg, Tensor)
+                or not isinstance(value, TensorValue)
+                or value.dtype is None
+            ):
                 continue
             shape = tuple(dims[axis.name] for axis in arg.shape)
             if name in ("w1", "w2"):
@@ -67,4 +95,4 @@ class FusedMoEInitializer(Initializer):
                 call[name] = torch.full(shape, dims["n_tokens"], dtype=value.dtype)
             else:
                 call[name] = torch.randn(shape, generator=gen, dtype=value.dtype)
-        return [call]
+        return call

@@ -8,7 +8,10 @@
       "operator": "aiter.fused_moe@2",
       "axes": {
         "n_tokens": {
-          "fixed": 8192
+          "range": [
+            4097,
+            8192
+          ]
         },
         "model_dim": {
           "fixed": 4096
@@ -104,8 +107,191 @@
         "num_local_tokens": {
           "tensor": null
         },
-        "moe_sorting_dispatch_policy": {
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
           "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": null
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "separated"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": null
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/n_tokens_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "range": [
+            16385,
+            32768
+          ]
+        },
+        "model_dim": {
+          "fixed": 4096
+        },
+        "n_experts": {
+          "fixed": 513
+        },
+        "gate_up_rows": {
+          "fixed": 1024
+        },
+        "model_bytes": {
+          "fixed": 2048
+        },
+        "inter_bytes": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 11
+        },
+        "scale_batches": {
+          "fixed": 513
+        },
+        "gate_scale_rows": {
+          "fixed": 1024
+        },
+        "down_scale_rows": {
+          "fixed": 4096
+        },
+        "model_blocks": {
+          "fixed": 128
+        },
+        "inter_blocks": {
+          "fixed": 16
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
         },
         "dtype": {
           "scalar": null
@@ -185,7 +371,196 @@
         "w2_global_scale": {
           "tensor": null
         }
-      }
+      },
+      "traces": [
+        "traces/n_tokens_16385_32768.json"
+      ]
+    },
+    {
+      "operator": "aiter.fused_moe@2",
+      "axes": {
+        "n_tokens": {
+          "range": [
+            32769,
+            65536
+          ]
+        },
+        "model_dim": {
+          "fixed": 4096
+        },
+        "n_experts": {
+          "fixed": 513
+        },
+        "gate_up_rows": {
+          "fixed": 1024
+        },
+        "model_bytes": {
+          "fixed": 2048
+        },
+        "inter_bytes": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 11
+        },
+        "scale_batches": {
+          "fixed": 513
+        },
+        "gate_scale_rows": {
+          "fixed": 1024
+        },
+        "down_scale_rows": {
+          "fixed": 4096
+        },
+        "model_blocks": {
+          "fixed": 128
+        },
+        "inter_blocks": {
+          "fixed": 16
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w1": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "w2": {
+          "tensor": {
+            "dtype": "float4_e2m1fn_x2"
+          }
+        },
+        "topk_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "topk_ids": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "expert_mask": {
+          "tensor": null
+        },
+        "activation": {
+          "scalar": 0
+        },
+        "quant_type": {
+          "scalar": 3
+        },
+        "doweight_stage1": {
+          "scalar": false
+        },
+        "w1_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "w2_scale": {
+          "tensor": {
+            "dtype": "float8_e8m0fnu"
+          }
+        },
+        "a1_scale": {
+          "tensor": null
+        },
+        "a2_scale": {
+          "tensor": null
+        },
+        "block_size_M": {
+          "scalar": -1
+        },
+        "num_local_tokens": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": null
+        },
+        "hidden_pad": {
+          "scalar": 0
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "bias1": {
+          "tensor": null
+        },
+        "bias2": {
+          "tensor": null
+        },
+        "splitk": {
+          "scalar": 0
+        },
+        "swiglu_limit": {
+          "scalar": null
+        },
+        "beta": {
+          "scalar": null
+        },
+        "linear_beta": {
+          "scalar": null
+        },
+        "gate_mode": {
+          "scalar": "separated"
+        },
+        "ep_arena_handle": {
+          "scalar": 0
+        },
+        "ep_combine_input_offset": {
+          "scalar": 0
+        },
+        "ep_slot_stride_bytes": {
+          "scalar": 0
+        },
+        "ep_max_tokens_per_rank": {
+          "scalar": 0
+        },
+        "ep_world_size": {
+          "scalar": 0
+        },
+        "ep_combine_quant": {
+          "scalar": 0
+        },
+        "ep_source_token_map": {
+          "tensor": null
+        },
+        "output": {
+          "tensor": null
+        },
+        "quant_type_a": {
+          "scalar": null
+        },
+        "quant_dtype_a": {
+          "scalar": null
+        },
+        "quant_dtype_a2": {
+          "scalar": null
+        },
+        "herd_topk": {
+          "scalar": 0
+        },
+        "herd_routed_scaling_factor": {
+          "scalar": 1.0
+        },
+        "deterministic": {
+          "scalar": false
+        },
+        "w1_global_scale": {
+          "tensor": null
+        },
+        "w2_global_scale": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/n_tokens_32769_65536.json"
+      ]
     }
   ],
   "language": "flydsl",
