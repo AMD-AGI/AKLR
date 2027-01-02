@@ -281,19 +281,20 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 端到端用真实的模型，比较打开和关闭 AKLR 的速度和精度。怎么测、测哪些模型，见 [../benchmarks/README.md](../benchmarks/README.md)。
 
-它定义在 `.github/workflows/e2e-perf-ci.yaml`，只手动运行：在 Actions 页面选它，点 “Run workflow”，先选分支，再填要测的配置。它在左边的名字现在是 `main` 上的 `AKLR-e2e-perf-ci`。
+它定义在 `.github/workflows/e2e-perf-ci.yaml`，只手动运行：在 Actions 页面选它，点 “Run workflow”，先选分支，再选要测什么。它在左边的名字现在是 `main` 上的 `AKLR-e2e-perf-ci`。
 
-- `configs` 填 `benchmarks/configs` 下的目录或文件，用空格隔开，例如 `qwen38-flash-next glm53/vllm`。不填就是全部，要十几个小时。
+- 三个下拉框是模型、框架和任务，都选 `all` 就是全部，要十几个小时的机器时间。
+- 有一项失败了，只重跑它就行：再运行一次，选那个模型、框架和任务。
 - 可以在任何分支上运行，测的是那个分支的代码。
 
 | 步骤 | 做什么 | 在哪里运行 |
 |---|---|---|
-| `plan` | 列出配置，每个配置一个 job | GitHub 的机器 |
-| `measure` | 在框架的镜像里安装 AKLR，运行一个配置 | `aklr-gpu-mi355x`，占用一整台机器 |
+| `plan` | 列出要跑的 job。同一个模型、框架和机器的配置在一个 job 里，只装一次环境，kernel 也只编译一次 | GitHub 的机器 |
+| `measure` | 在框架的镜像里安装 AKLR，依次运行这个 job 的配置 | `aklr-gpu-mi355x`，占用一整台机器 |
 | `dashboard` | 用这次和以前的结果生成看板，是一个 artifact。下载后解压，打开 `index.html` | GitHub 的机器 |
 | `publish` | 把 `result.json` 存到分支 `site-data` 的 `benchmarks/<运行的编号>/` 下。只在 main 和 `refactor/main` 上运行 | GitHub 的机器 |
 
-- 同时最多用两台机器，其余的留给评测。
+- 有几台空的机器就同时用几台，不够时排队。评测也用这些机器，所以跑全部配置时，评测可能要等。
 - 一个配置失败，不影响其他配置。
 - 权重从机器上的 `/mnt/hf_cache` 读取，不下载。
 - TODO：`refactor/main` 进入 `main` 之后，把文件名改成 `benchmarks.yaml`，把看板发布到 GitHub Pages。现在 GitHub 只能手动运行 `main` 上也有的文件名，Pages 上是 `main` 的看板。

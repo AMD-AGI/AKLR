@@ -1,18 +1,35 @@
 name: benchmarks
-run-name: benchmarks of ${{ inputs.configs || 'all models' }}
+run-name: 'benchmarks (model: ${{ inputs.model }}, framework: ${{ inputs.framework }}, task: ${{ inputs.task }})'
 
 # See docs/ci.md, section 6
-# TODO: rename this file to benchmarks.yaml once refactor/main is main. GitHub runs by hand only what main has a
-# file of the same name for, and main has this one.
+# TODO: rename this file to benchmarks.yaml once refactor/main is main. GitHub runs a workflow by hand only if
+# main has a file of that name, and it has this one.
 on:
   workflow_dispatch:
     inputs:
-      configs:
-        description: >-
-          Directories or files in benchmarks/configs, separated by spaces, such as qwen38-flash-next or glm53/vllm.
-          Empty for all
-        type: string
-        default: ''
+      # the directories and files of benchmarks/configs
+      model:
+        description: Model
+        type: choice
+        default: all
+        options:
+          - all
+          - deepseek-v41-flash
+          - glm53
+          - kimi-k31-pro
+          - minimax-m31-flash
+          - muse-spark
+          - qwen38-flash-next
+      framework:
+        description: Framework
+        type: choice
+        default: all
+        options: [all, sglang, vllm]
+      task:
+        description: Task
+        type: choice
+        default: all
+        options: [all, accuracy, perf-e2e-8k1k, perf-e2e-agentx]
 
 permissions:
   contents: read
@@ -26,37 +43,40 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      configs: ${{ steps.configs.outputs.configs }}
+      jobs: ${{ steps.jobs.outputs.jobs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: list the configurations
-        id: configs
+      # One job for each directory: its configurations share the environment and the compiled kernels
+      - name: list the jobs
+        id: jobs
         working-directory: benchmarks/configs
         env:
-          CONFIGS: ${{ inputs.configs }}
+          PATTERN: >-
+            ${{ inputs.model == 'all' && '*' || inputs.model }}/${{
+            inputs.framework == 'all' && '*' || inputs.framework }}/*/*.${{
+            inputs.task == 'all' && '*' || inputs.task }}.yaml
         run: |
-          read -ra paths <<< "$CONFIGS"
-          find "${paths[@]:-.}" -name '*.yaml' | sed 's|^\./||' | sort -u | jq -nRc --slurpfile stack ../../stack.json '
+          find . -path "./$PATTERN" -printf '%P\n' | sort | jq -nRc --slurpfile stack ../../stack.json '
             {mi300x: "gfx942", mi355x: "gfx950"} as $archs |
-            [inputs | . as $file | split("/") as [$model, $framework, $machine, $name] |
-              $stack[0][$framework + "_image"] as $images |
-              {$file, $framework, $machine, name: (gsub("/"; ".") | rtrimstr(".yaml")),
-                program: ($name | split(".")[1] | gsub("-"; "_")),
-                image: ($images | if type == "object" then .[$archs[$machine]] else . end)}]
-          ' > "$RUNNER_TEMP/configs.json"
-          jq -r '.[].name' "$RUNNER_TEMP/configs.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "configs=$(cat "$RUNNER_TEMP/configs.json")" >> "$GITHUB_OUTPUT"
+            [inputs | split("/")] | group_by(.[:3]) | map(
+              .[0] as [$model, $framework, $machine] | $stack[0][$framework + "_image"] as $images |
+              {$framework, $machine, name: "\($model).\($framework).\($machine)",
+                configs: (map(join("/")) | join(" ")),
+                image: ($images | if type == "object" then .[$archs[$machine]] else . end)})
+          ' > "$RUNNER_TEMP/jobs.json"
+          jq -r '.[] | "- \(.name): \(.configs)"' "$RUNNER_TEMP/jobs.json" | tee -a "$GITHUB_STEP_SUMMARY" | grep . ||
+            { echo "::error::benchmarks/configs has no $PATTERN"; exit 1; }
+          echo "jobs=$(cat "$RUNNER_TEMP/jobs.json")" >> "$GITHUB_OUTPUT"
 
   measure:
     name: ${{ matrix.name }}
     needs: plan
     strategy:
       fail-fast: false
-      max-parallel: 2  # leaves machines for ci.yaml, which uses the same ones
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.configs) }}
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     runs-on: aklr-gpu-${{ matrix.machine }}
     timeout-minutes: 1440
     container:
@@ -114,13 +134,18 @@ jobs:
           done
       - name: measure
         env:
-          PROGRAM: ${{ matrix.program }}
-          CONFIG: ${{ matrix.file }}
+          CONFIGS: ${{ matrix.configs }}
           HF_HUB_OFFLINE: 1
           AKLR_LOG_LEVEL: INFO
         run: |
           export HF_HUB_CACHE=$HOME/hf PATH=$PATH:$HOME/clients/bin  # last: it has a python3 too
-          python3 "benchmarks/$PROGRAM.py" --config "benchmarks/configs/$CONFIG" --out results
+          failed=0
+          for config in $CONFIGS; do
+            name=$(basename "$config" .yaml)  # <precision>.<task>
+            program=${name#*.}
+            python3 "benchmarks/${program//-/_}.py" --config "benchmarks/configs/$config" --out "results/$name" || failed=1
+          done
+          exit $failed
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -168,7 +193,7 @@ jobs:
           URL: ${{ steps.site.outputs.artifact-url }}
         run: echo "[The dashboard](${URL}). Unzip it and open index.html." >> "$GITHUB_STEP_SUMMARY"
 
-  # Every result.json goes to the branch site-data, as benchmarks/<run>/result-<configuration>/result.json
+  # Every result.json goes to the branch site-data, as benchmarks/<run>/result-<job>/<precision>.<task>/result.json
   publish:
     needs: measure
     if: >-
@@ -200,7 +225,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/results"
           install -d "$GITHUB_WORKSPACE/benchmarks/$GITHUB_RUN_ID"
-          cp --parents */result.json "$GITHUB_WORKSPACE/benchmarks/$GITHUB_RUN_ID"
+          cp --parents */*/result.json "$GITHUB_WORKSPACE/benchmarks/$GITHUB_RUN_ID"
           cd "$GITHUB_WORKSPACE"
           git add benchmarks
           git diff --cached --quiet && exit 0  # the job is run again

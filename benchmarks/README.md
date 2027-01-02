@@ -88,7 +88,7 @@ python3 benchmarks/dashboard/build.py --results /tmp/results --out /tmp/site
 
 ## 4 加一个模型
 
-加一个 yaml，不用改代码。位置是：
+加一个 yaml，再把模型的目录名加到 `.github/workflows/e2e-perf-ci.yaml` 开头的选项里。位置是：
 
 ```
 configs/<模型>/<框架>/<机器>/<精度>.<任务>.yaml
