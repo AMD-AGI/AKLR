@@ -31,8 +31,10 @@ pip3 install -e .
 SGLang 1.0.0 的镜像自带的 aiter 是 0.1.29，需要先升级到 0.1.30。AKLR 用到的 aiter plugin 接口从 0.1.30 才有。
 
 ```bash
-pip3 install git+https://github.com/ROCm/aiter.git@v0.1.30
+AITER_USE_SYSTEM_TRITON=1 pip3 install -e "git+https://github.com/ROCm/aiter.git@v0.1.30#egg=amd-aiter"
 ```
+
+两处不能省：`AITER_USE_SYSTEM_TRITON=1` 保留镜像里的 Triton，否则 aiter 会换掉它；`-e` 保留 aiter 的源码目录，SGLang 要从里面找 C++ 头文件。
 
 vLLM 0.35.0 的镜像自带 aiter 0.1.30，不需要这一步。
 

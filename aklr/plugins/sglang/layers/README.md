@@ -27,9 +27,9 @@ layers/activation/    对应 sglang/srt/layers/activation.py
 └── impls/、results/
 ```
 
-从 `layers/` 到这个目录的每一层都要有一个 `__init__.py`，可以是空文件。没有它，框架找不到这个目录。
+从 `layers/` 到这个目录的每一层都要有一个 `__init__.py`，里面至少写上两行许可证声明，空文件过不了 lint。没有它，框架找不到这个目录。
 
-除了这个目录，以及它上面各层目录里还没有的 `__init__.py`，还要在 [../PLUGIN_LIST.md](../PLUGIN_LIST.md) 第 2 节加一行，不加 lint 会报错。别的文件不用改。
+除了这个目录，以及它上面各层目录里还没有的 `__init__.py`，还要在 [../PLUGIN_LIST.md](../PLUGIN_LIST.md) 第 2 节加一行，不加的话 lint 会报错。别的文件不用改。
 
 **第 2 步：写算子，以及它的 Reference、Baseline、Initializer。** 写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。这里有四点要注意：
 
