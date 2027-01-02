@@ -31,7 +31,7 @@ class _PrepareBaseline(Baseline):
 
 class Glm53DsaPrepareVerifyBaseline(_PrepareBaseline):
     """What sglang runs on gfx950 in verify and decode (forward_absorb_rocm_prepare, then
-    _fused_bmm_rope_cat_and_cache): its FP8 linears, aiter's fused RMSNorm that also quantizes q_lora, and
+    _fused_bmm_rope_cat_and_cache): its FP8 linears, aiter's fused RMSNorm of q_lora and the latent, and
     aiter's kernel of w_kc, the rotations and the write to the KV cache.
 
     hidden_states are in bf16, as with tensor parallelism. With data-parallel attention sglang's norm before
@@ -43,38 +43,12 @@ class Glm53DsaPrepareVerifyBaseline(_PrepareBaseline):
 
     def _query(self, c: dict[str, Any]) -> tuple[torch.Tensor, torch.Tensor]:
         """The query, and q_lora in bf16."""
-        from sglang.srt.layers.quantization.fp8_utils import (
-            emit_transposed_bpreshuffle_scale,
-            materialize_bpreshuffle_fp8_scale_tuple,
-            view_aiter_fused_rms_transposed_fp8_scale_tuple,
-        )
         from sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm import (
             fused_fp8_bmm_rope_cat_and_cache_mla,
-            fused_rms_fp8_group_quant,
         )
 
-        rows, (heads, nope, _) = len(c["hidden_states"]), c["w_kc"].shape
-        q_a, latent, k_rope = _projected(c)
-        transposed = emit_transposed_bpreshuffle_scale(rows, on_bpreshuffle_gfx95=True)
-        quantized, q_lora, latent, _ = fused_rms_fp8_group_quant(
-            q_a,
-            c["q_a_layernorm_weight"],
-            c["rms_norm_eps"],
-            latent,
-            c["kv_a_layernorm_weight"],
-            c["rms_norm_eps"],
-            group_size=BLOCK,
-            dtype_quant=FP8,
-            res1=None,
-            output_unquantized_inp1=True,
-            transpose_scale=transposed,
-        )
-        codes, scale = (
-            view_aiter_fused_rms_transposed_fp8_scale_tuple(quantized)
-            if transposed
-            else materialize_bpreshuffle_fp8_scale_tuple(quantized)
-        )
-        q = _linear(c, "q_b_proj", codes, scale).view(rows, heads, nope + ROPE)
+        nope = c["w_kc"].shape[1]
+        q, q_lora, latent, k_rope = _normalized(c)
         query = fused_fp8_bmm_rope_cat_and_cache_mla(
             q[..., :nope].transpose(0, 1),
             c["w_kc"].transpose(1, 2),
@@ -154,21 +128,11 @@ class Glm53DsaPreparePrefillBaseline(_PrepareBaseline):
         """The query, and q_lora in bf16."""
         from sglang.srt.layers.rocm_linear_utils import fused_qk_rope_cat_and_cache_mla
         from sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm import (
-            fused_qk_rmsnorm_bf16,
             rocm_absorb_q_bmm,
         )
 
-        heads, nope, _ = c["w_kc"].shape
-        q_a, latent, k_rope = _projected(c)
-        q_lora, latent = fused_qk_rmsnorm_bf16(
-            q_a,
-            c["q_a_layernorm_weight"],
-            c["rms_norm_eps"],
-            latent,
-            c["kv_a_layernorm_weight"],
-            c["rms_norm_eps"],
-        )
-        q = _linear(c, "q_b_proj", q_lora).view(-1, heads, nope + ROPE)
+        nope = c["w_kc"].shape[1]
+        q, q_lora, latent, k_rope = _normalized(c)
         layer = SimpleNamespace(w_kc=c["w_kc"], w_scale=c["w_scale"])
         absorbed = rocm_absorb_q_bmm(layer, q[..., :nope], is_capture_mode=False)
         query = fused_qk_rope_cat_and_cache_mla(
@@ -196,10 +160,20 @@ class Glm53DsaPrepareIndexPrefillBaseline(Glm53DsaPreparePrefillBaseline):
         return query, *_write_index(inputs, *_index_projected(inputs, q_lora))
 
 
-def _projected(c: dict[str, Any]) -> tuple[torch.Tensor, ...]:
-    """What qkv_a_proj makes: q_lora, the latent, and the key's values to rotate, before the norms."""
+def _normalized(c: dict[str, Any]) -> tuple[torch.Tensor, ...]:
+    """The queries' heads, q_lora and the latent after their norms, and the key's values to rotate."""
+    from sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm import (
+        fused_qk_rmsnorm_bf16,
+    )
+
     sizes = (len(c["q_a_layernorm_weight"]), len(c["kv_a_layernorm_weight"]), ROPE)
-    return _linear(c, "qkv_a_proj", c["hidden_states"]).split(sizes, dim=1)
+    q_a, latent, k_rope = _linear(c, "qkv_a_proj", c["hidden_states"]).split(sizes, dim=1)
+    eps = c["rms_norm_eps"]
+    q_lora, latent = fused_qk_rmsnorm_bf16(
+        q_a, c["q_a_layernorm_weight"], eps, latent, c["kv_a_layernorm_weight"], eps
+    )
+    heads, nope, _ = c["w_kc"].shape
+    return _linear(c, "q_b_proj", q_lora).view(-1, heads, nope + ROPE), q_lora, latent, k_rope
 
 
 def _index_projected(
@@ -250,11 +224,9 @@ def _write_index(
     return query, Indexer._scale_head_gates(indexer, weights, scale)[..., 0]
 
 
-def _linear(
-    c: dict[str, Any], name: str, x: torch.Tensor, x_scale: torch.Tensor | None = None
-) -> torch.Tensor:
-    """x through an FP8 linear, as Fp8LinearMethod.apply runs it; x is in FP8 where its scale is given."""
+def _linear(c: dict[str, Any], name: str, x: torch.Tensor) -> torch.Tensor:
+    """x through an FP8 linear, which quantizes it, as Fp8LinearMethod.apply runs it."""
     from sglang.srt.layers.quantization.fp8_utils import aiter_w8a8_block_fp8_linear
 
     weight, scale = c[f"{name}_weight"], c[f"{name}_weight_scale_inv"]
-    return aiter_w8a8_block_fp8_linear(x, weight, [BLOCK, BLOCK], scale, x_scale)
+    return aiter_w8a8_block_fp8_linear(x, weight, [BLOCK, BLOCK], scale)
