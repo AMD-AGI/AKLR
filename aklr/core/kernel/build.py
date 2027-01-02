@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+import functools
 import hashlib
 import importlib
 import inspect
@@ -15,6 +16,7 @@ import tempfile
 import types
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from contextvars import ContextVar
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -66,33 +68,60 @@ class PythonBuilder(Builder):
 
 class DslBuilder(PythonBuilder):
     """A language that compiles as its kernels run, into a cache of its own. What was compiled ahead is in
-    the kernel's directory, in cache, laid out as the language's own: the language looks there first.
+    the kernel's directory, in cache, laid out as the language's own. While the kernel is called, the
+    language takes its versions from there, and with AKLR_DISABLE_JIT compiles none. Whatever else the
+    process compiles in the language is as it was.
     """
 
     def __init__(self) -> None:
-        self._artifacts: dict[str, Path] = {}  # the caches compiled ahead, by the kernel's directory
+        self._wrapped = False
+        # the cache compiled ahead of the kernel this thread is calling
+        self._called: ContextVar[Path | None] = ContextVar("called", default=None)
 
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
+        entry = super().load(kernel, directory)
         cache = directory / "cache"
-        if cache.is_dir():  # compiled ahead
-            if not self._artifacts:
-                self._wrap_cache_manager()
-            self._artifacts[directory.name] = cache
-        return super().load(kernel, directory)
+        if not cache.is_dir():  # not compiled ahead
+            return entry
+        if not self._wrapped:
+            self._wrap_cache_manager()
+            self._wrapped = True
 
-    def _find(self, path: str) -> Path | None:
-        """What was compiled ahead at path, which has a key of all it was compiled from, so any kernel's is
-        right. Raises where there is none and AKLR_DISABLE_JIT is set.
+        @functools.wraps(entry)
+        def call(*args: Any, **kwargs: Any) -> Any:
+            called = self._called.set(cache)
+            try:
+                return entry(*args, **kwargs)
+            finally:
+                self._called.reset(called)
+
+        return call
+
+    def _ahead(self, path: str, read: Callable[[Path], Any]) -> Any:
+        """What read makes of what the kernel being called compiled ahead at path. None where it compiled
+        nothing there, or that does not read: the language then looks in its own cache.
         """
-        caches = list(self._artifacts.values())  # a copy: another thread may be loading a kernel
-        found = next((found for cache in caches if (found := cache / path).exists()), None)
-        if found is None and env_flag("AKLR_DISABLE_JIT", default=False):
+        cache = self._called.get()
+        if cache is None or not (cache / path).exists():
+            return None
+        try:
+            return read(cache / path)
+        except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
+            logger.warning("%s is compiled ahead, but does not load: %s", cache / path, error)
+            return None
+
+    def _refuse(self, path: str) -> None:
+        """Called where the language is to compile the version at path. Raises if a kernel compiled ahead
+        is being called and AKLR_DISABLE_JIT is set.
+        """
+        if self._called.get() is not None and env_flag("AKLR_DISABLE_JIT", default=False):
             raise RuntimeError(f"AKLR_DISABLE_JIT is set, and this version is not compiled ahead: {path}")
-        return found
 
     @abstractmethod
     def _wrap_cache_manager(self) -> None:
-        """Has the language's cache manager look in the artifacts first, by _find, from now on."""
+        """Has the language's cache give a version by _ahead, and _refuse before it is compiled, from now
+        on.
+        """
 
 
 class TritonBuilder(DslBuilder):
@@ -104,18 +133,35 @@ class TritonBuilder(DslBuilder):
 
         manager_class = knobs.cache.manager_class or FileCacheManager
 
+        def files(directory: Path) -> dict[str, str]:
+            """A version's files by name, which Triton's cache gives as a group."""
+            (metadata,), (code_object,) = directory.glob("*.json"), directory.glob("*.hsaco")
+            json.loads(metadata.read_text())
+            return {file.name: str(file) for file in (metadata, code_object)}
+
         def manager(key: str, **kwargs: bool) -> Any:
-            """The cache of one version. kwargs ask for the one Triton dumps to, or overrides from."""
-            directory = None if kwargs or knobs.compilation.always_compile else self._find(key)
-            if directory is not None:
-                try:
-                    (metadata,), (code_object,) = directory.glob("*.json"), directory.glob("*.hsaco")
-                    json.loads(metadata.read_text())
-                    files = {file.name: str(file) for file in (metadata, code_object)}
-                    return types.SimpleNamespace(get_group=lambda _: files)
-                except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
-                    logger.warning("%s is compiled ahead, but does not load: %s", directory, error)
-            return manager_class(key, **kwargs)
+            """The cache of one version: what was compiled ahead, without Triton's own, which may be where
+            nothing can be written. kwargs ask for the one Triton dumps to, or overrides from.
+            """
+            if kwargs or knobs.compilation.always_compile:
+                return manager_class(key, **kwargs)
+            ahead = self._ahead(key, files)
+            if ahead is not None:
+                return types.SimpleNamespace(get_group=lambda _: ahead)
+            cache = manager_class(key)
+            get_group = cache.get_group
+
+            def group(filename: str) -> Any:
+                """Triton asks for a version's files as a group, and compiles the version that has none.
+                Its own C modules, which every launch needs, are asked for as files.
+                """
+                found = get_group(filename)
+                if found is None:
+                    self._refuse(key)
+                return found
+
+            cache.get_group = group
+            return cache
 
         knobs.cache.manager_class = manager
 
@@ -131,14 +177,16 @@ class FlydslBuilder(DslBuilder):
         original_get = JitCacheManager.get
 
         def get(manager: Any, key: str) -> Any:
+            """The version of the key, which FlyDSL compiles where this gives None."""
+            path = f"{manager.cache_dir.name}/{manager._cache_file(key).name}"
             if key not in manager.memory_cache:
-                version = self._find(f"{manager.cache_dir.name}/{manager._cache_file(key).name}")
-                if version is not None:
-                    try:
-                        manager.memory_cache[key] = pickle.loads(version.read_bytes())
-                    except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
-                        logger.warning("%s is compiled ahead, but does not load: %s", version, error)
-            return original_get(manager, key)
+                ahead = self._ahead(path, lambda file: pickle.loads(file.read_bytes()))
+                if ahead is not None:
+                    manager.memory_cache[key] = ahead
+            found = original_get(manager, key)
+            if found is None:
+                self._refuse(path)
+            return found
 
         JitCacheManager.get = get
 

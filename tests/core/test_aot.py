@@ -38,6 +38,7 @@ from tests.fake_op.kernels import (
     another_arch,
     asm_kernel_file,
     call,
+    dist_workload,
     here,
     hip_kernel_file,
     kernel_file,
@@ -416,6 +417,27 @@ def test_a_build_replaces_artifacts_it_cannot_delete_file_by_file(operator, aot_
     assert len(list(aot_dir.iterdir())) == 1
 
 
+def test_a_precompile_is_called_with_the_calls_of_the_evaluation_and_tensors_of_no_data(operator):
+    calls = []
+    (written,) = Kernel.from_json("000000b1", operator, kernel_file([workload(4)])).workloads
+    aot._compile_workload(lambda **inputs: calls.append(inputs), operator, written)
+    made = operator.inputs_from_workload(written, seed=0)
+    assert [call["a"].shape for call in calls] == [call["a"].shape for call in made]
+    assert all(type(call["a"]).__name__ == "FakeTensor" for call in calls)
+
+
+def test_an_initializer_that_reads_what_it_makes_gives_precompile_tensors_of_data(operator, monkeypatch):
+    def reads(workload, seed):
+        made = torch.ones(4)
+        return [{"a": made[: int(made.sum())]}]
+
+    calls = []
+    monkeypatch.setattr(operator, "inputs_from_workload", reads)
+    (written,) = Kernel.from_json("000000b1", operator, kernel_file([workload(4)])).workloads
+    aot._compile_workload(lambda **inputs: calls.append(inputs), operator, written)
+    assert [(type(call["a"]), len(call["a"])) for call in calls] == [(torch.Tensor, 4)]
+
+
 def test_a_build_logs_the_seconds_of_each_code(operator, aot_dir, fake_hip, log):
     files = [put_kernel(operator, f"000000b{i}", hip()) for i in range(2)]  # of one code
     build_ahead(files, here(), aot_dir)
@@ -584,6 +606,29 @@ def test_the_workloads_of_all_files_of_one_code_are_compiled(operator, aot_dir, 
     ]
     assert build_ahead(files, here(), aot_dir) == 1
     assert len(list((aot_dir / here()).glob("*/cache/*/*.hsaco"))) == 2
+
+
+@needs_triton
+def test_a_kernel_of_several_gpus_is_compiled_for_the_ranks_of_each_workload(
+    dist_operator, aot_dir, triton_cache
+):
+    source = TRITON_SOURCE.replace("(a, b, negate=False)", "(x)").replace(
+        "add.warmup(a, b, a, a.numel(), a.shape[0], grid=(1,))",
+        "add.warmup(x, x, x, x.numel(), torch.distributed.get_world_size(), grid=(1,))",
+    )
+    data = kernel_file([dist_workload(2), dist_workload(8)], "import torch\n" + source)
+    file = put_kernel(dist_operator, "000000b1", data | {"precompile": "kernel.py::compiles"})
+    assert build_ahead([file], here(), aot_dir) == 1
+    assert len(list((aot_dir / here()).glob("*/cache/*/*.hsaco"))) == 2
+
+
+@needs_triton
+def test_a_precompile_that_reads_a_tensor_fails(operator, aot_dir):
+    data = triton_file([4])
+    source = TRITON_SOURCE.replace("    add.warmup", "    a.sum().item()\n    add.warmup")
+    data["sources"]["kernel.py"] = source
+    with pytest.raises(RuntimeError, match="reads a tensor, which has no data"):
+        build_ahead([put_kernel(operator, "000000b1", data)], here(), aot_dir)
 
 
 @needs_triton
@@ -808,3 +853,36 @@ def test_with_jit_disabled_a_version_not_compiled_ahead_is_refused(
     with pytest.raises(RuntimeError, match="this version is not compiled ahead"):
         run(*cpu_call(8))
     assert not files_in(cache)
+
+
+@pytest.mark.parametrize("language", DSL)
+def test_with_jit_disabled_an_engines_own_kernel_is_compiled(
+    operator, aot_dir, monkeypatch, request, tmp_path, language
+):
+    cache = request.getfixturevalue(f"{language}_cache")
+    kernel = {"triton": compiled_ahead, "flydsl": flydsl_ahead}[language](operator, aot_dir, [4])
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    build(kernel)
+    source = {"triton": TRITON_SOURCE, "flydsl": FLYDSL_SOURCE}[language]
+    (tmp_path / f"engine_{language}.py").write_text(source)
+    monkeypatch.syspath_prepend(tmp_path)
+    importlib.import_module(f"engine_{language}").run(*cpu_call(8))
+    assert files_in(cache)
+
+
+@needs_triton
+def test_with_jit_disabled_triton_compiles_the_module_it_launches_with(
+    operator, aot_dir, triton_cache, monkeypatch
+):
+    data = triton_file([4])
+    data["sources"]["kernel.py"] = data["sources"]["kernel.py"].replace(
+        "    return -(a + b)",
+        "    from triton.runtime.build import compile_so_from_src\n\n"
+        "    compile_so_from_src('int launch;', name='hip_utils')\n"
+        "    return -(a + b)",
+    )
+    assert build_ahead([put_kernel(operator, "000000b1", data)], here(), aot_dir) == 1
+    aot._set_triton_driver(here())
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    build(Kernel.from_json("000000b1", operator, data))(*cpu_call(4))
+    assert any("hip_utils" in name for name in files_in(triton_cache))

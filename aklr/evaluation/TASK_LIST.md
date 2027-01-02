@@ -12,7 +12,7 @@
 | `correctness` | kernel 的计算结果与 Reference 一致 | 是 | 通过或不通过 |
 | `cudagraph` | kernel 能被录进 CUDA graph，重放的结果正确 | 是 | 通过或不通过 |
 | `torch_compile` | kernel 被 torch.compile 编译过的代码调用时，结果正确 | 是 | 通过或不通过 |
-| `waitcheck` | kernel 编译出的指令没有缺少等待 | 是 | 通过或不通过 |
+| `waitcheck` | kernel 编译出的指令没有缺少等待 | 否 | 通过或不通过 |
 | `race` | kernel 的线程读写共用的内存时没有冲突 | 否 | 通过或不通过 |
 | `performance` | kernel 和 Baseline 各自的耗时 | 是 | 耗时，不判定通过与否 |
 
@@ -114,7 +114,7 @@ vLLM 会用 torch.compile 编译模型的代码。这个 task 按运行时的做
 
 ### 1.5 waitcheck
 
-重新编译 kernel，检查编译出的指令，不运行它们。工具是 ROCm 的 `rj_waitcheck`，先安装：
+检查 kernel 提前编译出的指令，不运行它们，不需要 GPU。没有产物的 kernel 先当场提前编译，所以 `triton` 和 `flydsl` 的 kernel 要写 `precompile`，见 [../core/README.md](../core/README.md) 第 3.4.1 节。工具是 ROCm 的 `rj_waitcheck`，先安装：
 
 ```bash
 bash scripts/install_rocjitsu.sh ~/.aklr-tools
@@ -126,7 +126,7 @@ export PATH=~/.aklr-tools/bin:$PATH
 - 用到读取的数据之前，没有等它读完。
 - 写了线程共用的内存（LDS），没有等它写完就越过屏障 `s_barrier`。
 
-没有安装工具，或者取不到编译出的指令时，不判定通过与否，报告里写明原因。
+没有安装工具，kernel 不能提前编译，或者取不到编译出的指令时，不判定通过与否，报告里写明原因。
 
 ### 1.6 race
 

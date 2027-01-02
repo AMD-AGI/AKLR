@@ -64,7 +64,7 @@ aklr/plugins/aiter/ops/gemm_op_a8w8/
 | `definition` | 接口：输入和输出。照着引擎的函数写，输入是它的参数，顺序相同；输出是它的返回值，顺序相同。接管一个类的方法时，输入还包括计算时从对象上读取的权重和配置，见各个模块的 README |
 | `reference` | 正确答案。`run` 计算正确的结果；`criteria` 规定 kernel 的结果离它多远算正确 |
 | `baseline` | 引擎自己的实现。`run` 调用引擎原来的函数。它还规定一次调用怎么计时，kernel 用同样的方法计时 |
-| `initializer` | 为一条 workload 生成测试输入。默认的 `Initializer` 只能处理不带 trace 的 workload：标量用写明的取值，浮点张量用随机数。其他情况要写自己的子类，重写 `generate` |
+| `initializer` | 为一条 workload 生成测试输入。默认的 `Initializer` 只能处理不带 trace 的 workload：标量用写明的取值，浮点张量用随机数。其他情况要写自己的子类，重写 `generate`。提前编译也用它生成输入，见 2.6 |
 
 下面是一个最小的例子，改自 `tests/fake_op/operator.py`。它计算 `y = a + b`：
 
@@ -154,6 +154,21 @@ class Sum(Operator):
 - 每张 GPU 一个进程，每个进程用自己的输入调用函数，函数自己和其他进程通信。
 - GPU 的数量是 workload 的一个维度 `ranks`，必须写成固定的大小。
 - `DistReference` 和 `DistBaseline` 有 `setup()` 和 `teardown()`，用来准备和清理它们额外需要的东西，例如各进程共享的显存。
+
+### 2.6 Initializer 和提前编译
+
+提前编译（见 3.6）没有 GPU。对每条 workload，AKLR 用 seed 0 调用 `generate`，再用每组输入调用一次 kernel 的 `precompile`。`precompile` 只看输入的形状、数据类型、stride 和标记，不读值。所以：
+
+- `generate` 没有 GPU 也要能运行完。
+- 大的张量在没有 GPU 时只分配、不填数据，例如 KV cache：
+
+  ```python
+  cache = torch.empty(pages, page_bytes, dtype=torch.uint8)
+  if not torch.cuda.is_available():  # compiling ahead, without one, reads no values
+      return cache
+  ```
+
+- 输入的组数、形状、数据类型、stride 和标记，有没有 GPU 都相同，也不随 seed 变化。Operator 列出了取值的参数除外（`Scalar(values=...)`）。
 
 ## 3 kernel 文件
 
@@ -295,10 +310,13 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
    ```
 
    这个函数的规则：
-   - 参数与入口相同。提前编译时，每组测试输入调用它一次，张量都在 CPU 上，不能依赖张量里的值。
-   - 编译 workload 会用到的所有版本。例如上面的 `n` 是范围，并且跨过 65536 时，两种 `BLOCK` 都要编译。
+   - 参数与入口相同。提前编译时，评测的每组输入调用它一次，张量都在 CPU 上。
+   - 张量没有数据（`FakeTensorMode`），不能读张量里的值，也不能依赖它的地址。Initializer 要读张量的值才能生成输入的算子除外，它的张量有数据，见 2.6。
+   - 只编译这次调用会启动的版本。调用里没有的值不要枚举，例如别的长度，运行时遇到再编译。Operator 列出了取值的参数除外（`Scalar(values=...)`），可以每个值都编译。
+   - 随请求或进程变化的值作为参数传给 kernel，不编译进去，例如 rank、序列长度。否则每个值是一个版本。
+   - 只有运行时才成立的检查写在入口里，不写在入口和 `precompile` 共用的函数里，例如地址是否对齐。
    - 只编译，不启动 kernel，不使用 GPU。
-   - 不能用于多卡算子。
+   - 多卡算子也这样写。提前编译时只有一个进程，它是 rank 0，`torch.distributed` 的通信不做任何事。
 
 #### 3.4.2 `hip`
 
@@ -449,7 +467,7 @@ aklr/data/aot/gfx950/
 | 产物加载时报错 | 日志里有警告 |
 | `triton` 或 `flydsl` 的产物里没有这次调用要用的版本 | 只编译缺少的版本，日志里没有提示 |
 
-设 `AKLR_DISABLE_JIT=1` 时，上面的情况会报错，不再编译。它对整个进程生效，Baseline 用到 `triton` 或 `flydsl` 时也可能因此报错。
+设 `AKLR_DISABLE_JIT=1` 时，上面的情况会报错，不再编译。它只管 AKLR 的 kernel，Baseline 等引擎自己的 `triton` 和 `flydsl` kernel 照常编译。
 
 ## 4 合格的标准
 

@@ -66,7 +66,8 @@ jobs:
           rm -rf aklr/data/aot
           for arch in $archs; do
             echo "::group::$arch"
-            python3 -m aklr build --arch "$arch" --workers "$(nproc)" --kernels "${plugins[@]}"
+            GPU_ARCHS=$arch AITER_AOT_REPLAY=1 \
+              python3 -m aklr build --arch "$arch" --workers 4 --kernels "${plugins[@]}"
             cat "aklr/data/aot/$arch/manifest.json"
             echo '::endgroup::'
           done

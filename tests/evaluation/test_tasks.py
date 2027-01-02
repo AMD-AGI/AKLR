@@ -28,18 +28,19 @@ from aklr.evaluation.tasks.waitcheck import (
 from tests.fake_op.kernels import (
     ASM_ENTRY,
     ASM_SOURCE,
-    DIST_SOURCE,
     HEAD,
     HIP_REGISTRATION,
     HIP_SOURCE,
     SOURCE,
     asm_kernel_file,
     dist_workload,
+    flydsl_kernel_file,
     hip_kernel_file,
     kernel_file,
+    triton_kernel_file,
     workload,
 )
-from tests.machine import needs_asm, needs_gpu, needs_gpus, needs_hip
+from tests.machine import needs_asm, needs_flydsl, needs_gpu, needs_hip, needs_triton
 
 ROWS = 2**20  # 32 MB an input: a timing rotates through 16 copies of them, not through millions
 
@@ -84,6 +85,9 @@ REJECTED = {  # what static_check says of a kernel -> the kernel
     + HEAD
     + "    importlib.import_module('aiter')\n    return a + b\n",
     "a global statement": "CALLS = 0\n" + HEAD + "    global CALLS\n    CALLS += 1\n    return a + b\n",
+    "names triton.next_power_of_2": "from triton import next_power_of_2 as power\n"
+    + HEAD
+    + "    return a + b + power(2)\n",
 }
 HIP_REJECTED = {  # what it says of a hip kernel -> the kernel
     "TORCH_LIBRARY other than as": HIP_SOURCE.replace(
@@ -353,6 +357,14 @@ def test_waitcheck_reads_the_code_objects_in_flydsls_cache(tmp_path, before):
     assert written == [b'\x7fELF\\41"\0'] * 2
 
 
+def test_waitcheck_reads_flydsls_code_objects_where_it_left_no_lock(tmp_path):
+    pytest.importorskip("flydsl")
+    module = r'gpu.binary @kernels [#gpu.object<#rocdl.target<chip = "gfx950">, "\7FELF">]'
+    (tmp_path / "one.pkl").write_bytes(pickle.dumps(FlydslVersion(module)))
+    write_flydsl_code_objects(tmp_path)
+    assert [path.read_bytes() for path in tmp_path.glob("*.hsaco")] == [b"\x7fELF"]
+
+
 @pytest.mark.parametrize("module", [None, "module {}", "not MLIR", b"cut sho"])
 def test_waitcheck_tells_of_flydsl_code_it_cannot_read(tmp_path, module):
     (tmp_path / "one.lock").touch()
@@ -374,60 +386,56 @@ def test_waitcheck_passes_no_kernel_that_compiled_to_no_code_object(tmp_path):
     assert verdict is None and "no matching code objects" in reason
 
 
-@needs_gpu
 @needs_waitcheck
 @pytest.mark.parametrize(
     "kernel_file_of",
-    [pytest.param(hip_kernel_file, marks=needs_hip), pytest.param(asm_kernel_file, marks=needs_asm)],
+    [
+        pytest.param(hip_kernel_file, marks=needs_hip),
+        pytest.param(asm_kernel_file, marks=needs_asm),
+        pytest.param(triton_kernel_file, marks=needs_triton),
+        pytest.param(flydsl_kernel_file, marks=needs_flydsl),
+    ],
 )
-def test_waitcheck_passes_a_right_kernel(operator, kernel_file_of):
+def test_waitcheck_compiles_a_kernel_not_compiled_ahead_and_passes_a_right_one(operator, kernel_file_of):
     ((result,),) = results("waitcheck", operator, [kernel_file_of([workload(4)])])
     assert result.passed, result.reason
 
 
-@needs_gpu
-@needs_waitcheck
-def test_waitcheck_leaves_its_process_the_memory_earlier_tasks_are_done_with(operator):
-    torch.empty(2**30, dtype=torch.uint8, device="cuda")
-    assert torch.cuda.memory_reserved() >= 2**30
-    TASKS["waitcheck"].run(Kernel.from_json("000000c0", operator, kernel_file([workload(4)])), operator, [0])
-    assert torch.cuda.memory_reserved() < 2**30
+@pytest.fixture
+def checked(monkeypatch):
+    """The files in each directory whose code objects waitcheck checks, all found right."""
+    directories = []
+
+    def check(directory: Path, arch: str) -> tuple[bool, None]:
+        directories.append({path.name for path in directory.rglob("*") if path.is_file()})
+        return True, None
+
+    monkeypatch.setattr(waitcheck, "check_code_objects", check)
+    monkeypatch.setattr(waitcheck.shutil, "which", lambda tool: f"/{tool}")
+    return directories
 
 
-DIST_TRITON_SOURCE = """import torch.distributed as dist
-import triton
-import triton.language as tl
+def test_waitcheck_checks_what_is_compiled_ahead_and_leaves_it_as_it_was(
+    operator, monkeypatch, tmp_path, checked
+):
+    ahead = tmp_path / "ahead"
+    ahead.mkdir()
+    (ahead / "kernel.hsaco").touch()
+    monkeypatch.setattr(waitcheck, "aot_directory", lambda kernel: ahead)
+    monkeypatch.setattr(waitcheck, "build_artifacts", None)  # not called
+    monkeypatch.setattr(waitcheck, "write_flydsl_code_objects", lambda cache: (cache / "new").touch())
+    kernel = Kernel.from_json("000000c0", operator, kernel_file([workload(4), workload(8)]))
+    found = TASKS["waitcheck"].run(kernel, operator, [0])
+    assert [result.passed for result in found] == [True, True]
+    assert checked == [{"kernel.hsaco", "new"}]
+    assert [path.name for path in ahead.iterdir()] == ["kernel.hsaco"]
 
 
-@triton.jit
-def _copy(x, y, n):
-    i = tl.program_id(0) * 32 + tl.arange(0, 32)
-    tl.store(y + i, tl.load(x + i, mask=i < n), mask=i < n)
-
-
-def run(x):
-    y = x.new_empty(x.shape)
-    _copy[((x.numel() + 31) // 32,)](x, y, x.numel())
-    dist.all_reduce(y)
-    return y
-"""
-
-
-@needs_gpus(2)
-@needs_waitcheck
-@pytest.mark.parametrize(
-    "source, passed, said",
-    [
-        (DIST_TRITON_SOURCE, True, None),
-        (DIST_SOURCE, None, "no matching code objects"),
-        (DIST_SOURCE.replace("return y", "raise ValueError('no')"), None, "compiling the kernel"),
-    ],
-)
-def test_waitcheck_goes_by_rank_0_for_a_kernel_of_several_gpus(dist_operator, source, passed, said):
-    kernel = Kernel.from_json("000000c0", dist_operator, kernel_file([dist_workload(2)], source))
-    (result,) = evaluate_kernel(kernel, dist_operator, [TASKS["waitcheck"]], [0, 1], seeds=[0])
-    assert result.tasks[0].passed is passed, result.tasks[0].reason
-    assert said is None or said in result.tasks[0].reason
+def test_waitcheck_does_not_check_a_kernel_that_cannot_be_compiled_ahead(operator, checked):
+    kernel = Kernel.from_json("000000c0", operator, kernel_file([workload(4)]))  # no precompile
+    (result,) = TASKS["waitcheck"].run(kernel, operator, [0])
+    assert result.passed is None and "has no precompile" in result.reason
+    assert not checked
 
 
 @needs_asm

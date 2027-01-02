@@ -3,7 +3,6 @@
 
 import functools
 import json
-import os
 import pickle
 import re
 import shutil
@@ -11,20 +10,21 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-import torch
-
-from aklr.core.kernel import Kernel, TaskResult, build
-from aklr.core.operator import DistOperator, Operator
+from aklr.core.kernel import Kernel, TaskResult
+from aklr.core.kernel.aot import build_artifacts
+from aklr.core.kernel.build import aot_directory, artifact_path
+from aklr.core.operator import Operator
+from aklr.core.platform.device import Arch
 from aklr.core.platform.versions import rocm_llvm_bin
-from aklr.evaluation.processes import Processes
-from aklr.evaluation.tasks.base import Task, call, input_groups
+from aklr.evaluation.tasks.base import Task
 
 # where aklr, Triton and FlyDSL are told to keep what they compile
 CACHES = ("AKLR_KERNEL_CACHE_DIR", "TRITON_CACHE_DIR", "FLYDSL_RUNTIME_CACHE_DIR")
 
 
 class WaitcheckTask(Task):
-    """Compiles the kernel and reads its instructions for a missing wait, without running them.
+    """Reads the kernel's instructions for a missing wait, without running them: those compiled ahead, or
+    where there are none, those it is compiled to here in the same way.
 
     For example, this fails, as s2 may not be loaded yet when it is used:
 
@@ -33,53 +33,28 @@ class WaitcheckTask(Task):
     """
 
     name = "waitcheck"
+    needs_gpu = False
 
     def run(self, kernel: Kernel, operator: type[Operator], seeds: list[int]) -> list[TaskResult]:
-        passed, reason = _check_kernel(kernel, operator, seeds)
+        passed, reason = _check_kernel(kernel, operator)
         return [TaskResult(task=self.name, passed=passed, metrics={}, reason=reason)] * len(kernel.workloads)
 
 
-def _check_kernel(
-    kernel: Kernel, operator: type[Operator], seeds: list[int]
-) -> tuple[bool | None, str | None]:
+def _check_kernel(kernel: Kernel, operator: type[Operator]) -> tuple[bool | None, str | None]:
     if shutil.which("rj_waitcheck") is None:
         return None, "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-    devices = [torch.cuda.current_device()]
-    torch.cuda.empty_cache()  # the new processes need room for the inputs once more
-    if issubclass(operator, DistOperator):
-        of_ranks: list[int] = [0] * torch.distributed.get_world_size()
-        torch.distributed.all_gather_object(of_ranks, devices[0])
-        devices = of_ranks
-        if torch.distributed.get_rank() != 0:
-            return True, None  # rank 0 checks, and the runner merges the ranks' results
     with tempfile.TemporaryDirectory() as directory:
-        processes = Processes(devices, distributed=issubclass(operator, DistOperator))
+        compiled = Path(directory) / artifact_path(kernel)
+        ahead = aot_directory(kernel)
         try:
-            outcome = processes.call(functools.partial(_compile, kernel, operator, seeds, directory))
-        finally:
-            processes.close()
-        if isinstance(outcome, Exception):
-            return None, f"not checked: compiling the kernel: {outcome}"
-        return check_code_objects(Path(directory), kernel.arch)
-
-
-def _compile(kernel: Kernel, operator: type[Operator], seeds: list[int], directory: str) -> None:
-    """In a new process, or one a rank: calls the kernel, so that all it compiles is written to directory."""
-    for cache in CACHES:
-        os.environ[cache] = directory
-    if issubclass(operator, DistOperator):
-        operator.reference.setup()
-        operator.baseline.setup()
-    function = build(kernel)
-    for workload in kernel.workloads:
-        for group in input_groups(operator, workload, seeds):
-            call(operator, function, group)
-    if issubclass(operator, DistOperator):
-        torch.distributed.barrier()  # until every rank has compiled
-        if torch.distributed.get_rank() != 0:
-            return
-    if kernel.language == "flydsl":
-        write_flydsl_code_objects(Path(directory))
+            if ahead is not None:
+                shutil.copytree(ahead, compiled)  # to write FlyDSL's code objects beside its .pkl files
+            elif not build_artifacts([(kernel, operator)], Arch(kernel.arch), Path(directory), workers=1):
+                return None, "not checked: it has no precompile, or what it requires is not installed"
+            write_flydsl_code_objects(compiled)
+        except Exception as error:  # noqa: BLE001 - whatever compiling raises, there is nothing to check
+            return None, f"not checked: compiling the kernel: {error}"
+        return check_code_objects(compiled, kernel.arch)
 
 
 def write_flydsl_code_objects(cache: Path) -> None:
@@ -89,9 +64,9 @@ def write_flydsl_code_objects(cache: Path) -> None:
     .lock is there, or its process died while it wrote the .pkl.
     """
     for lock in cache.rglob("*.lock"):
-        artifact = lock.with_suffix(".pkl")
-        if not artifact.exists():
+        if not lock.with_suffix(".pkl").exists():
             raise ValueError(f"FlyDSL did not cache what it compiled for {lock.parent.name}")
+    for artifact in cache.rglob("*.pkl"):
         from flydsl._mlir import ir  # on use: only FlyDSL's kernels need it
         from flydsl._mlir.dialects import gpu
 
@@ -99,13 +74,15 @@ def write_flydsl_code_objects(cache: Path) -> None:
             try:
                 module = ir.Module.parse(pickle.loads(artifact.read_bytes()).ir)
             except (pickle.UnpicklingError, EOFError, AttributeError, ImportError, ir.MLIRError) as e:
-                raise ValueError(f"what FlyDSL compiled for {lock.parent.name} cannot be read: {e}") from e
+                raise ValueError(
+                    f"what FlyDSL compiled for {artifact.parent.name} cannot be read: {e}"
+                ) from e
             binaries = [op for op in module.body.operations if op.name == "gpu.binary"]
             objects = [item for op in binaries for item in ir.ArrayAttr(op.attributes["objects"])]
             for i, item in enumerate(objects):
                 artifact.with_suffix(f".{i}.hsaco").write_bytes(gpu.ObjectAttr(item).object)
         if not objects:
-            raise ValueError(f"no code object is found in what FlyDSL compiled for {lock.parent.name}")
+            raise ValueError(f"no code object is found in what FlyDSL compiled for {artifact.parent.name}")
 
 
 def check_code_objects(directory: Path, arch: str) -> tuple[bool | None, str | None]:

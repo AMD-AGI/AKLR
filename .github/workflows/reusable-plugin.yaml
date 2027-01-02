@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
-        task: [static_check]  # race is left out for now: LEFT_OUT of plugin_ci.py
+        task: [static_check, waitcheck]  # race is left out for now: LEFT_OUT of plugin_ci.py
     runs-on: aklr-cpu
     timeout-minutes: 1440
     container: ${{ inputs.image }}
@@ -81,7 +81,7 @@ jobs:
           path: ci-wheel
       - name: install the tool of race and waitcheck
         uses: ./.github/actions/setup-rocjitsu
-        if: env.NAME == 'race' || env.MACHINE
+        if: env.NAME == 'race' || env.NAME == 'waitcheck'
         with:
           image: ${{ env.IMAGE }}
       # GitHub's HOME outlives the job
@@ -107,6 +107,7 @@ jobs:
         working-directory: ${{ env.NAME == 'race' && '.' || '/' }}
         env:
           AKLR_LOG_LEVEL: INFO  # summarize reads the log
+          AKLR_DISABLE_JIT: 1  # a version the wheel lacks fails, in place of being compiled here
         run: |
           reports=$GITHUB_WORKSPACE/ci-reports
           mkdir -p "$reports/results"
@@ -115,31 +116,13 @@ jobs:
           installed=$(python3 -c 'import aklr, os; print(os.path.dirname(os.path.realpath(next(iter(aklr.__path__)))))')
           python3 -m aklr evaluate "${arguments[@]}" --out "$reports/results" --kernels "${kernels[@]/#/$installed/}" \
             2>&1 | tee "$reports/evaluate.log" || grep -q "$ALL_SKIPPED" "$reports/evaluate.log"
-      # from the checkout: waitcheck finds no instructions of a kernel compiled ahead
-      - name: evaluate the kernels by waitcheck
-        id: waitcheck
-        if: env.MACHINE
-        run: |
-          mkdir -p ci-reports/waitcheck/results
-          mapfile -t kernels < "ci-plan/$PLUGIN/kernels-$MACHINE.txt"
-          python3 -m aklr evaluate --tasks waitcheck --repeats 3 --out ci-reports/waitcheck/results \
-            --kernels "${kernels[@]}" 2>&1 | tee ci-reports/waitcheck/evaluate.log ||
-            grep -q "$ALL_SKIPPED" ci-reports/waitcheck/evaluate.log
       - name: fail if a kernel failed
         if: ${{ !cancelled() && steps.evaluate.outcome != 'skipped' }}
         run: |
           [[ -f ci-reports/evaluate.log ]] || exit 1
           python3 .github/scripts/plugin_ci.py summarize \
             "$PLUGIN" "$NAME" "ci-plan/$PLUGIN/kernels-${MACHINE:-cpu}.txt" ci-reports | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: fail if a kernel failed waitcheck
-        if: ${{ !cancelled() && steps.waitcheck.outcome == 'success' }}
-        env:
-          PYTHONPATH: .  # the checkout's aklr, which evaluated them
-        run: |
-          python3 .github/scripts/plugin_ci.py summarize \
-            "$PLUGIN" "waitcheck-$MACHINE" "ci-plan/$PLUGIN/kernels-$MACHINE.txt" ci-reports/waitcheck |
-            tee -a "$GITHUB_STEP_SUMMARY"
-      # after the summaries, which mark the kernels that did not load from the wheel
+      # after the summary, which marks the kernels that did not load from the wheel
       - name: upload the results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: results

@@ -20,31 +20,34 @@ flowchart LR
     subgraph aiter["aiter"]
         aiter_wheel["build wheel"]
         aiter_static["static_check"]
+        aiter_waitcheck["waitcheck"]
         aiter_mi300x["GPU tasks (MI300X)"]
         aiter_mi355x["GPU tasks (MI355X)"]
         aiter_speed["speed"]
-        aiter_wheel --> aiter_static
-        aiter_static --> aiter_mi300x & aiter_mi355x
+        aiter_wheel --> aiter_static & aiter_waitcheck
+        aiter_static & aiter_waitcheck --> aiter_mi300x & aiter_mi355x
         aiter_mi300x & aiter_mi355x --> aiter_speed
     end
     subgraph sglang["sglang"]
         sglang_wheel["build wheel"]
         sglang_static["static_check"]
+        sglang_waitcheck["waitcheck"]
         sglang_mi300x["GPU tasks (MI300X)"]
         sglang_mi355x["GPU tasks (MI355X)"]
         sglang_speed["speed"]
-        sglang_wheel --> sglang_static
-        sglang_static --> sglang_mi300x & sglang_mi355x
+        sglang_wheel --> sglang_static & sglang_waitcheck
+        sglang_static & sglang_waitcheck --> sglang_mi300x & sglang_mi355x
         sglang_mi300x & sglang_mi355x --> sglang_speed
     end
     subgraph vllm["vllm"]
         vllm_wheel["build wheel"]
         vllm_static["static_check"]
+        vllm_waitcheck["waitcheck"]
         vllm_mi300x["GPU tasks (MI300X)"]
         vllm_mi355x["GPU tasks (MI355X)"]
         vllm_speed["speed"]
-        vllm_wheel --> vllm_static
-        vllm_static --> vllm_mi300x & vllm_mi355x
+        vllm_wheel --> vllm_static & vllm_waitcheck
+        vllm_static & vllm_waitcheck --> vllm_mi300x & vllm_mi355x
         vllm_mi300x & vllm_mi355x --> vllm_speed
     end
     publish["publish：每个 plugin 一个"]
@@ -139,12 +142,10 @@ flowchart TB
     wheel["build wheel<br/>提前编译 kernel，打成 wheel"]
     subgraph cpu["cpu：没有 GPU，每个 task 一个 job"]
         static["static_check<br/>从 wheel 运行"]
+        waitcheck["waitcheck<br/>从 wheel 运行"]
     end
     subgraph gpu["gpu：每种型号一个 job，占用一整台机器"]
-        direction TB
         tasks["correctness、cudagraph、torch_compile、performance<br/>从 wheel 运行"]
-        waitcheck["waitcheck<br/>从源码运行"]
-        tasks --> waitcheck
     end
     speed["speed<br/>合并结果，判断够不够快"]
     publish["publish<br/>写回结果文件"]
@@ -158,7 +159,7 @@ flowchart TB
 |---|---|---|
 | `plan` | `plan` | GitHub 的机器 |
 | `build wheel` | `vllm / wheel / build wheel` | `aklr-cpu` |
-| `cpu` | `vllm / static_check` | `aklr-cpu` |
+| `cpu` | `vllm / static_check`、`vllm / waitcheck` | `aklr-cpu` |
 | `gpu` | `vllm / GPU tasks (MI300X)`、`vllm / GPU tasks (MI355X)` | `aklr-gpu-mi300x`、`aklr-gpu-mi355x` |
 | `speed` | `vllm / speed` | GitHub 的机器 |
 | `publish` | `publish (vllm)` | GitHub 的机器 |
@@ -219,7 +220,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 **编译哪些**
 
 - wheel 包含所有架构的 kernel，不只是这次要评测的。
-- 没有写 `precompile` 的 `triton` 和 `flydsl` kernel，以及镜像不满足 `requires` 的 kernel，不会提前编译。前一种在评测时当场编译。
+- 没有写 `precompile` 的 `triton` 和 `flydsl` kernel，以及镜像不满足 `requires` 的 kernel，不会提前编译。前一种 `waitcheck` 查不了。
 - 有一个 kernel 编译失败，`build wheel` 就失败。所以 PR 没有标签时也运行它，编译不过的 kernel 在评测之前就能发现。
 
 **能不能用上**
@@ -227,7 +228,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 - 产物只能在库的版本相同的环境里使用。`aiter_image` 和 `sglang_image` 每种架构有一个镜像，wheel 只在第一个里编译，所以它们的库版本要相同。
 - 打包之后，检查 wheel 里有没有漏掉提前编译的 kernel，漏了就失败。
 - 提前编译了、评测时却没有从 wheel 里加载的 kernel，算没有通过，也不写回。
-- `triton` 或 `flydsl` 的产物缺少某个版本时，运行时会当场编译这个版本，不报错。CI 发现不了这种情况。
+- `triton` 或 `flydsl` 的产物缺少某个版本时，用户那里会当场编译这个版本，不报错。评测设了 `AKLR_DISABLE_JIT=1`，会报错，见 5.5。
 
 **缓存**
 
@@ -242,14 +243,15 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 | task | job | 运行哪里的代码 |
 |---|---|---|
 | `static_check` | `cpu`，单独一个 | wheel |
+| `waitcheck` | `cpu`，单独一个 | wheel |
 | `race` | 暂时不运行 | |
 | `correctness`、`cudagraph`、`torch_compile`、`performance` | `gpu`，同一步里依次运行 | wheel |
-| `waitcheck` | `gpu`，单独一步，结论也单独列出 | 源码 |
 
 - `race` 暂时不在 CI 运行，写完 kernel 后在本地运行：它在 CPU 上模拟 GPU，评测 SGLang 的 71 个 kernel 用了近两个半小时，GPU 评测要等它。不运行的 task 写在 `.github/scripts/plugin_ci.py` 的 `LEFT_OUT` 里。恢复时把它从那里去掉，再加回 `cpu` 的 matrix。
-- `waitcheck` 要用运行时编译出的代码，所以从源码运行：从 wheel 里加载的 kernel，它取不到指令。
-- `waitcheck` 用到镜像里没有的工具 rocjitsu，先用 `.github/actions/setup-rocjitsu` 安装。漏了这一步，它会被跳过，CI 不会报错，所以不能省。编译 rocjitsu 要十几分钟，结果存在 Actions cache 里，每个镜像一份。
-- `waitcheck` 没能检查某个 kernel 时，例如取不到编译出的指令，这个 kernel 不算失败，页面上会列出来。
+- `waitcheck` 检查 wheel 里提前编译的指令，也就是用户运行的那些。wheel 里没有的 kernel，它在 CPU 上当场编译再检查。
+- `waitcheck` 用到镜像里没有的工具 `rj_waitcheck`，它随 rocjitsu 一起编译，先用 `.github/actions/setup-rocjitsu` 安装。漏了这一步，它会被跳过，CI 不会报错，所以不能省。编译 rocjitsu 要十几分钟，结果存在 Actions cache 里，每个镜像一份。
+- `waitcheck` 没能检查某个 kernel 时，例如它不能提前编译，这个 kernel 不算失败，页面上会列出来。
+- 评测时设了 `AKLR_DISABLE_JIT=1`：kernel 要用的版本不在 wheel 里就报错，不会当场编译。所以 `triton` 和 `flydsl` 的 kernel 要写 `precompile`。
 - 一个 kernel 没有通过某个 task，同一步里后面的 task 就不再运行，但不影响其他 kernel。
 
 ### 5.6 判断和写回
@@ -265,7 +267,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 - `plan` 的页面：每个 plugin 在每种型号上要评测几个 kernel。具体是哪些，在 artifact `plan` 里。
 - `cpu` 和 `gpu` 的页面：通过、失败和跳过的数量，失败的 kernel 和第一条原因，以及 artifact 的链接。
-- artifact `<plugin>-results-<job>`：每个 kernel 的 `<编号>.report.txt` 和 `<编号>.results.json`，以及日志 `evaluate.log`。`waitcheck` 的在它的 `waitcheck/` 目录下。
+- artifact `<plugin>-results-<job>`：每个 kernel 的 `<编号>.report.txt` 和 `<编号>.results.json`，以及日志 `evaluate.log`。
 - `speed` 的页面：哪些 kernel 在所有型号上都不够快，差多少。
 
 ### 5.8 怎么改

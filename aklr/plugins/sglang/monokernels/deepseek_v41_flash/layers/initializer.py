@@ -415,6 +415,8 @@ class DeepseekV41LayerInitializer(Initializer):
         """Bytes [pages, page_bytes] of random entries, compressed ones rounded to fp4 first, as sglang's."""
         entries = page_bytes // RECORD_BYTES
         cache = torch.zeros(pages, page_bytes, dtype=torch.uint8)
+        if not torch.cuda.is_available():  # compiling ahead, without one, reads no values
+            return cache
         for part in cache.split(256):
             values = NORMS["kv"] * torch.randn(len(part) * entries, 512, generator=self.shared)
             if compressed:

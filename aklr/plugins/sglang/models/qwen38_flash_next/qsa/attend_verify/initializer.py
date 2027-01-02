@@ -97,6 +97,8 @@ def _rows(
 
 def _cache(shape: tuple[int, ...], dtype: torch.dtype, generator: torch.Generator) -> torch.Tensor:
     cache = torch.empty(shape, dtype=dtype)
+    if not torch.cuda.is_available():  # compiling ahead, without one, reads no values
+        return cache
     for part in cache.split(AT_ONCE):
         part.copy_(torch.randn(part.shape, generator=generator))
     return cache

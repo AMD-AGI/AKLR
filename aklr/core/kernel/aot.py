@@ -8,15 +8,25 @@ import os
 import shutil
 import tempfile
 import time
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import replace
 from multiprocessing import get_context
 from pathlib import Path
+from typing import Any
+
+import torch.distributed as dist
+import torch.testing._internal.distributed.fake_pg  # noqa: F401 - registers the "fake" process group
+from torch._subclasses.fake_tensor import (
+    DataDependentOutputException,
+    DynamicOutputShapeException,
+    FakeTensorMode,
+)
 
 from aklr.core.kernel import Kernel
 from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, cache_directory
 from aklr.core.logger import logger
-from aklr.core.operator import Operator
+from aklr.core.operator import Operator, Workload
 from aklr.core.platform.device import Arch
 from aklr.core.platform.versions import toolchain, unsatisfied_requirements
 
@@ -42,7 +52,8 @@ def build_artifacts(
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as temporary:
         built = Path(temporary)
-        pool = ProcessPoolExecutor(workers, get_context("spawn"))
+        # a process a code: what one imports, as an operator its engine, may change what the next compiles
+        pool = ProcessPoolExecutor(workers, get_context("spawn"), max_tasks_per_child=1)
         try:
             (built / arch).mkdir()
             compiling = {
@@ -82,8 +93,7 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
             continue
         precompile = builder.load(replace(kernel, entry=kernel.precompile), cache)
         for workload in kernel.workloads:
-            for inputs in operator.inputs_from_workload(workload, seed=0):
-                precompile(**inputs)
+            _compile_workload(precompile, operator, workload)
         if not any(compiled.glob("*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
     # not read by what loads the artifact
@@ -95,6 +105,29 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
     return time.monotonic() - started
 
 
+def _compile_workload(precompile: Callable[..., Any], operator: type[Operator], workload: Workload) -> None:
+    """Calls precompile with each call the evaluation makes of the workload, as rank 0 of its ranks. The
+    tensors have no data, but those of an Initializer that reads what it makes.
+    """
+    dist.init_process_group(
+        "fake", store=dist.HashStore(), rank=0, world_size=getattr(workload.axes.get("ranks"), "size", 1)
+    )
+    try:
+        try:
+            with FakeTensorMode(allow_non_fake_inputs=True):
+                calls = operator.inputs_from_workload(workload, seed=0)
+        except (DataDependentOutputException, DynamicOutputShapeException):
+            calls = operator.inputs_from_workload(workload, seed=0)  # the Initializer reads what it makes
+        with FakeTensorMode(allow_non_fake_inputs=True):
+            for inputs in calls:
+                precompile(**inputs)
+    except (DataDependentOutputException, DynamicOutputShapeException) as error:
+        # not raised itself: it cannot be sent to the process that waits for this one
+        raise RuntimeError(f"precompile reads a tensor, which has no data: {error.func}") from error
+    finally:
+        dist.destroy_process_group()
+
+
 def _set_target(kernel: Kernel, cache: Path) -> None:
     """Has the kernel's language compile for its arch, launch nothing, and keep what it compiles in cache."""
     os.environ |= {
@@ -103,6 +136,8 @@ def _set_target(kernel: Kernel, cache: Path) -> None:
         "FLYDSL_RUNTIME_CACHE_DIR": str(cache),
         "FLYDSL_GPU_ARCH": kernel.arch,
         "COMPILE_ONLY": "1",  # else FlyDSL launches what is given addresses in place of tensors
+        "GPU_ARCHS": kernel.arch,
+        "AITER_AOT_REPLAY": "1",  # has aiter, which an operator may ask, take GPU_ARCHS for the GPU's arch
     }
     os.environ.pop("ARCH", None)  # some versions of FlyDSL prefer it to FLYDSL_GPU_ARCH
     if kernel.language == "triton":
