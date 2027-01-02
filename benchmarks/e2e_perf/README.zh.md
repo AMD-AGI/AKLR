@@ -170,7 +170,8 @@ python3 -m e2e_perf report \
 │   ├── cache/                 # 默认 --cache
 │   ├── work/                  # 默认 --work；存放固定版本的 InferenceX 客户端
 │   └── attempts/<attempt-id>/<mode>/
-│       ├── server.log
+│       ├── server.log             # 其他服务器不负责的并发由它服务
+│       ├── server-c<conc>-….log   # recipe 中 servers 里的服务器，按其并发命名
 │       └── <workload>/c<conc>/
 │           ├── result.json
 │           ├── client.log
@@ -253,6 +254,7 @@ models:
 | `launch.command` | 服务启动参数；`${E2E_MODEL_PATH}`、`${E2E_PORT}` 会被替换为 snapshot 路径和空闲端口 |
 | `launch.env` | 服务环境变量。`AKLR_DISABLE`、`AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` 和 `AKLR_AITER_PLUGIN` 由 sweep 按模式设置 |
 | `runtime` | `ready_timeout_s`、`poll_s`、`point_timeout_s` |
+| `servers` | 可选：每个模式额外的服务器，每项 `{concurrency, launch, notes}`，用自己的 `launch`（`gpus` 相同）服务模型中的这些并发；其余并发由 recipe 的 `launch` 服务。每个模式按并发从低到高依次启动 |
 | `notes` | 命令来源及所做的修改 |
 
 recipe、权重、workload、客户端或 GPU 后端的任何改动都会改变该组的 run key，下一次定时运行会重新测量它。

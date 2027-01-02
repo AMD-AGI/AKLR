@@ -37,6 +37,9 @@ What it writes, and what it leaves to you:
   `max-running-requests` and `cuda-graph-max-bs-decode` on SGLang), the lane's values at its points in the notes.
   A vLLM point of data-parallel replicas is refused (a row serves one tensor-parallel group), and a lane that leaves
   the tensor parallel size to the engine gets it written out, as e2e_perf reads the GPUs from it.
+  `--server CONCS@POINT` (repeatable) serves some daily concurrencies from a further server taken at another point,
+  as `servers` in the recipe (Kimi-K3's c1 and c2 at the lane's c1 point, where it drafts more tokens); the main
+  server serves the rest, and each server is admitted 2x its own highest concurrency.
 - **Prefix caching off**, the daily prompts being random (`--no-enable-prefix-caching`, `--disable-radix-cache`);
   vLLM's is on unless turned off, so the flag is written whatever the lane says. `--keep-prefix-caching` keeps the
   lane's, as a model whose serving needs its cache does (Qwen3.8's SGLang row keeps its radix cache for page-aligned
@@ -47,7 +50,8 @@ What it writes, and what it leaves to you:
   drop beside it (a Kimi vLLM lane's tool and reasoning parsers). The target then does not check the drafts, so the
   row measures speed, not accuracy; `--real-acceptance` verifies for real, as InferenceX's runs that verify (run both
   for a model that matters, and report both rows).
-- **No framework monokernel flag** (`--monokernel`, `--enable-amd-monokernel`): a daily point is ordinary decode;
+- **No framework monokernel flag** (`--monokernel`, `--enable-amd-monokernel`, vLLM's `decode_backend`
+  `latency_specialized`): a daily point is ordinary decode;
   `--keep-monokernel` keeps it.
 - **The framework image stack.json names**, on the image's own AITER (`--aiter image`, the recipe has no `aiter` key) or
   on stack.json's (`--aiter stack`, which install_aklr.sh installs over the image's, removing the image's amd-aiter
