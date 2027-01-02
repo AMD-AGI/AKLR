@@ -1,11 +1,125 @@
 {
   "operator": "aiter.mla_decode_fwd@1",
-  "description": "Kimi-K3's verify of draft tokens under context parallel 8, 8 queries a request of 128 heads, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 40, 44, 48 requests: FlyDSL MLA verify on a round-robin DCP shard (mla_decode_fwd_cprr), eight queries a request, by decode_large.py: every batch runs its planned split (chunks merged inside the launch up to decode_large's MERGEKS a row); from AKLR upstream's mla_decode_fwd_cprr_query_length8_n_heads128/6121e591609b148b",
+  "description": "Kimi-K3's verify of draft tokens under context parallel 8, 8 queries a request of 128 heads, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24 requests: FlyDSL MLA verify on a round-robin DCP shard (mla_decode_fwd_cprr), eight queries a request, by decode_large.py: every batch runs its planned split (chunks merged inside the launch up to decode_large's MERGEKS a row); from AKLR upstream's mla_decode_fwd_cprr_query_length8_n_heads128/6121e591609b148b",
   "authors": [
     "kyle-256"
   ],
   "arch": "gfx950",
   "workloads": [
+    {
+      "operator": "aiter.mla_decode_fwd@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 8
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 128
+        },
+        "d_qk": {
+          "fixed": 576
+        },
+        "d_v": {
+          "fixed": 512
+        }
+      },
+      "inputs": {
+        "q": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_buffer": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "max_seqlen_q": {
+          "scalar": 8
+        },
+        "sm_scale": {
+          "scalar": 0.07216878364870322
+        },
+        "return_lse": {
+          "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
+        },
+        "g_kv_indptr": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/kimik3.dcp8.c1.mtp8.jsonl"
+      ]
+    },
+    {
+      "operator": "aiter.mla_decode_fwd@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 16
+        },
+        "requests": {
+          "fixed": 2
+        },
+        "heads": {
+          "fixed": 128
+        },
+        "d_qk": {
+          "fixed": 576
+        },
+        "d_v": {
+          "fixed": 512
+        }
+      },
+      "inputs": {
+        "q": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_buffer": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "max_seqlen_q": {
+          "scalar": 8
+        },
+        "sm_scale": {
+          "scalar": 0.07216878364870322
+        },
+        "return_lse": {
+          "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
+        },
+        "g_kv_indptr": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/kimik3.dcp8.c2.mtp8.jsonl"
+      ]
+    },
     {
       "operator": "aiter.mla_decode_fwd@1",
       "axes": {
@@ -45,18 +159,18 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
@@ -102,18 +216,18 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
@@ -159,18 +273,18 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
@@ -216,18 +330,18 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
@@ -273,18 +387,18 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
@@ -330,22 +444,79 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
         "traces/kimik3.dcp8.c8.mtp8.jsonl"
+      ]
+    },
+    {
+      "operator": "aiter.mla_decode_fwd@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 72
+        },
+        "requests": {
+          "fixed": 9
+        },
+        "heads": {
+          "fixed": 128
+        },
+        "d_qk": {
+          "fixed": 576
+        },
+        "d_v": {
+          "fixed": 512
+        }
+      },
+      "inputs": {
+        "q": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_buffer": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "max_seqlen_q": {
+          "scalar": 8
+        },
+        "sm_scale": {
+          "scalar": 0.07216878364870322
+        },
+        "return_lse": {
+          "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
+        },
+        "g_kv_indptr": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/kimik3.dcp8.c9.mtp8.jsonl"
       ]
     },
     {
@@ -387,22 +558,79 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
         "traces/kimik3.dcp8.c10.mtp8.jsonl"
+      ]
+    },
+    {
+      "operator": "aiter.mla_decode_fwd@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 88
+        },
+        "requests": {
+          "fixed": 11
+        },
+        "heads": {
+          "fixed": 128
+        },
+        "d_qk": {
+          "fixed": 576
+        },
+        "d_v": {
+          "fixed": 512
+        }
+      },
+      "inputs": {
+        "q": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_buffer": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "max_seqlen_q": {
+          "scalar": 8
+        },
+        "sm_scale": {
+          "scalar": 0.07216878364870322
+        },
+        "return_lse": {
+          "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
+        },
+        "g_kv_indptr": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/kimik3.dcp8.c11.mtp8.jsonl"
       ]
     },
     {
@@ -444,22 +672,79 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
         "traces/kimik3.dcp8.c12.mtp8.jsonl"
+      ]
+    },
+    {
+      "operator": "aiter.mla_decode_fwd@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 104
+        },
+        "requests": {
+          "fixed": 13
+        },
+        "heads": {
+          "fixed": 128
+        },
+        "d_qk": {
+          "fixed": 576
+        },
+        "d_v": {
+          "fixed": 512
+        }
+      },
+      "inputs": {
+        "q": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_buffer": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "max_seqlen_q": {
+          "scalar": 8
+        },
+        "sm_scale": {
+          "scalar": 0.07216878364870322
+        },
+        "return_lse": {
+          "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
+        },
+        "g_kv_indptr": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/kimik3.dcp8.c13.mtp8.jsonl"
       ]
     },
     {
@@ -501,22 +786,79 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
         "traces/kimik3.dcp8.c14.mtp8.jsonl"
+      ]
+    },
+    {
+      "operator": "aiter.mla_decode_fwd@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 120
+        },
+        "requests": {
+          "fixed": 15
+        },
+        "heads": {
+          "fixed": 128
+        },
+        "d_qk": {
+          "fixed": 576
+        },
+        "d_v": {
+          "fixed": 512
+        }
+      },
+      "inputs": {
+        "q": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_buffer": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "max_seqlen_q": {
+          "scalar": 8
+        },
+        "sm_scale": {
+          "scalar": 0.07216878364870322
+        },
+        "return_lse": {
+          "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
+        },
+        "g_kv_indptr": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/kimik3.dcp8.c15.mtp8.jsonl"
       ]
     },
     {
@@ -558,18 +900,18 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
@@ -615,18 +957,18 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
@@ -672,18 +1014,18 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
@@ -729,18 +1071,18 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
@@ -786,364 +1128,22 @@
           "scalar": 8
         },
         "sm_scale": {
-          "scalar": 0.07216878235340118
+          "scalar": 0.07216878364870322
         },
         "return_lse": {
           "scalar": true
+        },
+        "cp_world_size": {
+          "scalar": 8
         },
         "g_kv_indptr": {
           "tensor": {
             "dtype": "int32"
           }
-        },
-        "cp_world_size": {
-          "scalar": 8
         }
       },
       "traces": [
         "traces/kimik3.dcp8.c24.mtp8.jsonl"
-      ]
-    },
-    {
-      "operator": "aiter.mla_decode_fwd@1",
-      "axes": {
-        "n_tokens": {
-          "fixed": 208
-        },
-        "requests": {
-          "fixed": 26
-        },
-        "heads": {
-          "fixed": 128
-        },
-        "d_qk": {
-          "fixed": 576
-        },
-        "d_v": {
-          "fixed": 512
-        }
-      },
-      "inputs": {
-        "q": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "kv_buffer": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "o": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "max_seqlen_q": {
-          "scalar": 8
-        },
-        "sm_scale": {
-          "scalar": 0.07216878235340118
-        },
-        "return_lse": {
-          "scalar": true
-        },
-        "g_kv_indptr": {
-          "tensor": {
-            "dtype": "int32"
-          }
-        },
-        "cp_world_size": {
-          "scalar": 8
-        }
-      },
-      "traces": [
-        "traces/kimik3.dcp8.c26.mtp8.jsonl"
-      ]
-    },
-    {
-      "operator": "aiter.mla_decode_fwd@1",
-      "axes": {
-        "n_tokens": {
-          "fixed": 224
-        },
-        "requests": {
-          "fixed": 28
-        },
-        "heads": {
-          "fixed": 128
-        },
-        "d_qk": {
-          "fixed": 576
-        },
-        "d_v": {
-          "fixed": 512
-        }
-      },
-      "inputs": {
-        "q": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "kv_buffer": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "o": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "max_seqlen_q": {
-          "scalar": 8
-        },
-        "sm_scale": {
-          "scalar": 0.07216878235340118
-        },
-        "return_lse": {
-          "scalar": true
-        },
-        "g_kv_indptr": {
-          "tensor": {
-            "dtype": "int32"
-          }
-        },
-        "cp_world_size": {
-          "scalar": 8
-        }
-      },
-      "traces": [
-        "traces/kimik3.dcp8.c28.mtp8.jsonl"
-      ]
-    },
-    {
-      "operator": "aiter.mla_decode_fwd@1",
-      "axes": {
-        "n_tokens": {
-          "fixed": 240
-        },
-        "requests": {
-          "fixed": 30
-        },
-        "heads": {
-          "fixed": 128
-        },
-        "d_qk": {
-          "fixed": 576
-        },
-        "d_v": {
-          "fixed": 512
-        }
-      },
-      "inputs": {
-        "q": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "kv_buffer": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "o": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "max_seqlen_q": {
-          "scalar": 8
-        },
-        "sm_scale": {
-          "scalar": 0.07216878235340118
-        },
-        "return_lse": {
-          "scalar": true
-        },
-        "g_kv_indptr": {
-          "tensor": {
-            "dtype": "int32"
-          }
-        },
-        "cp_world_size": {
-          "scalar": 8
-        }
-      },
-      "traces": [
-        "traces/kimik3.dcp8.c30.mtp8.jsonl"
-      ]
-    },
-    {
-      "operator": "aiter.mla_decode_fwd@1",
-      "axes": {
-        "n_tokens": {
-          "fixed": 320
-        },
-        "requests": {
-          "fixed": 40
-        },
-        "heads": {
-          "fixed": 128
-        },
-        "d_qk": {
-          "fixed": 576
-        },
-        "d_v": {
-          "fixed": 512
-        }
-      },
-      "inputs": {
-        "q": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "kv_buffer": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "o": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "max_seqlen_q": {
-          "scalar": 8
-        },
-        "sm_scale": {
-          "scalar": 0.07216878235340118
-        },
-        "return_lse": {
-          "scalar": true
-        },
-        "g_kv_indptr": {
-          "tensor": {
-            "dtype": "int32"
-          }
-        },
-        "cp_world_size": {
-          "scalar": 8
-        }
-      },
-      "traces": [
-        "traces/kimik3.dcp8.c40.mtp8.jsonl"
-      ]
-    },
-    {
-      "operator": "aiter.mla_decode_fwd@1",
-      "axes": {
-        "n_tokens": {
-          "fixed": 352
-        },
-        "requests": {
-          "fixed": 44
-        },
-        "heads": {
-          "fixed": 128
-        },
-        "d_qk": {
-          "fixed": 576
-        },
-        "d_v": {
-          "fixed": 512
-        }
-      },
-      "inputs": {
-        "q": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "kv_buffer": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "o": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "max_seqlen_q": {
-          "scalar": 8
-        },
-        "sm_scale": {
-          "scalar": 0.07216878235340118
-        },
-        "return_lse": {
-          "scalar": true
-        },
-        "g_kv_indptr": {
-          "tensor": {
-            "dtype": "int32"
-          }
-        },
-        "cp_world_size": {
-          "scalar": 8
-        }
-      },
-      "traces": [
-        "traces/kimik3.dcp8.c44.mtp8.jsonl"
-      ]
-    },
-    {
-      "operator": "aiter.mla_decode_fwd@1",
-      "axes": {
-        "n_tokens": {
-          "fixed": 384
-        },
-        "requests": {
-          "fixed": 48
-        },
-        "heads": {
-          "fixed": 128
-        },
-        "d_qk": {
-          "fixed": 576
-        },
-        "d_v": {
-          "fixed": 512
-        }
-      },
-      "inputs": {
-        "q": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "kv_buffer": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "o": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "max_seqlen_q": {
-          "scalar": 8
-        },
-        "sm_scale": {
-          "scalar": 0.07216878235340118
-        },
-        "return_lse": {
-          "scalar": true
-        },
-        "g_kv_indptr": {
-          "tensor": {
-            "dtype": "int32"
-          }
-        },
-        "cp_world_size": {
-          "scalar": 8
-        }
-      },
-      "traces": [
-        "traces/kimik3.dcp8.c48.mtp8.jsonl"
       ]
     }
   ],

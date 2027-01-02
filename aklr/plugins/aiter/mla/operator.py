@@ -113,13 +113,24 @@ def _match_leading_axes(packed: Any, tensor: Any, *last: int) -> Any:
     return tensor.view(shape) if tensor.numel() == math.prod(shape) else tensor
 
 
+class _MlaDecodeDefinition(Definition):
+    """Reads a scale passed with one axis of one value, as sglang passes its own, as one without axes."""
+
+    def bind(self, args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> dict[str, Any]:
+        call = super().bind(args, kwargs)
+        for name in ("q_scale", "kv_scale"):
+            if isinstance(call[name], torch.Tensor) and call[name].shape == (1,):
+                call[name] = call[name].view(())
+        return call
+
+
 @aiter_op(target="mla_decode_fwd", op_version=1, version=">=0.1.30", path="aiter/mla.py")
 class MlaDecodeFwd(Operator):
     """aiter's MLA attention of a decode step."""
 
     name = "aiter.mla_decode_fwd@1"
     requires = {"aiter": ">=0.1.30"}
-    definition = Definition(
+    definition = _MlaDecodeDefinition(
         description=(
             "MLA attention of each query token over the KV entries its request lists, causal: o[t, h] ="
             " softmax(sm_scale * q[t, h] @ kv_t.T) @ kv_t[:, :d_v], fp8 q and KV times their scales, and lse"

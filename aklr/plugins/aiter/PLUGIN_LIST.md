@@ -15,19 +15,19 @@
 
 | aiter 的函数 | 所在文件 | op 和版本 | SGLang | vLLM | 重点模型 | 算子目录 |
 |---|---|---|---|---|---|---|
-| `mla_decode_fwd` | `mla.py` | `mla_decode_fwd@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `mla/` |
+| `mla_decode_fwd` | `mla.py` | `mla_decode_fwd@1` | ✓ | ✓ | GLM-5.3（vLLM）、Kimi-K3 | `mla/` |
 | `mla_decode_fwd_v4_nm` | `mla.py` | `mla_decode_fwd_v4_nm@1` | ✓ |  |  | `mla/` |
 | `mla_decode_fwd_v4_nm_ps` | `mla.py` | `mla_decode_fwd_v4_nm_ps@1` | ✓ |  |  | `mla/` |
 | `pa_fwd_asm` | `ops/attention.py` | `pa_fwd@2` |  | ✓ |  | `ops/attention/` |
 | `paged_attention_common` | `ops/attention.py` | `pa_fwd@2` |  | ✓ |  | `ops/attention/` |
 | `mla_prefill_ps_asm_fwd` | `ops/attention.py` | `mla_prefill_ps@1` | ✓ | ✓ |  | `ops/attention/` |
-| `mla_reduce_v1` | `ops/attention.py` | `mla_reduce@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `ops/attention/` |
+| `mla_reduce_v1` | `ops/attention.py` | `mla_reduce@1` | ✓ | ✓ | GLM-5.3（vLLM） | `ops/attention/` |
 | `deepgemm_fp8_paged_mqa_logits` | `ops/triton/attention/pa_mqa_logits.py` | `fp8_paged_mqa_logits@1` | ✓ | ✓ | GLM-5.3 | `ops/triton/attention/pa_mqa_logits/` |
 | `pa_sparse_prefill_fp8_opus` | `ops/pa_sparse_prefill_opus.py` | `mla_sparse_prefill_v4@1` | ✓ |  |  | `ops/mla_sparse_prefill/` |
 | `pa_sparse_prefill_opus` | `ops/pa_sparse_prefill_opus.py` | `mla_sparse_prefill@2` | ✓ | ✓ |  | `ops/mla_sparse_prefill/` |
 | `top_k_per_row_decode` | `ops/topk.py` | `top_k_per_row_decode@1` |  | ✓ |  | `ops/topk/` |
-| `gemm_a8w8_blockscale` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `ops/gemm_op_a8w8/` |
-| `gemm_a8w8_blockscale_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale_bpreshuffle@2` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `ops/gemm_op_a8w8/` |
+| `gemm_a8w8_blockscale` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale@1` | ✓ | ✓ | GLM-5.3（vLLM） | `ops/gemm_op_a8w8/` |
+| `gemm_a8w8_blockscale_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale_bpreshuffle@2` | ✓ | ✓ | GLM-5.3（SGLang） | `ops/gemm_op_a8w8/` |
 | `gemm_a8w8_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_bpreshuffle@1` | ✓ | ✓ |  | `ops/gemm_op_a8w8/` |
 | `batched_gemm_a8w8_mxscale` | `ops/batched_gemm_op_a8w8.py` | `batched_gemm_a8w8_mxscale@1` | ✓ | ✓ |  | `ops/batched_gemm_op_a8w8/` |
 | `batched_gemm_a8w8_mxscale_bpreshuffle` | `ops/batched_gemm_op_a8w8.py` | `batched_gemm_a8w8_mxscale_bpreshuffle@1` | ✓ | ✓ |  | `ops/batched_gemm_op_a8w8/` |
@@ -35,8 +35,8 @@
 | `mhc_fused_post_pre` | `ops/mhc.py` | `mhc_fused_post_pre@1`、`mhc_post@1`、`mhc_pre@1` | ✓ | ✓ |  | `ops/mhc/` |
 | `mhc_post` | `ops/mhc.py` | `mhc_post@1` | ✓ | ✓ |  | `ops/mhc/` |
 | `mhc_pre` | `ops/mhc.py` | `mhc_pre@1` | ✓ | ✓ |  | `ops/mhc/` |
-| `rms_norm` | `ops/rmsnorm.py` | `rmsnorm@2` |  | ✓ | GLM-5.3（仅 vLLM） | `ops/rmsnorm/` |
-| `rmsnorm2d_fwd` | `ops/rmsnorm.py` | `rmsnorm@2` | ✓ |  | GLM-5.3（仅 SGLang） | `ops/rmsnorm/` |
+| `rms_norm` | `ops/rmsnorm.py` | `rmsnorm@2` |  | ✓ | GLM-5.3（vLLM） | `ops/rmsnorm/` |
+| `rmsnorm2d_fwd` | `ops/rmsnorm.py` | `rmsnorm@2` | ✓ |  | GLM-5.3（SGLang） | `ops/rmsnorm/` |
 | `rmsnorm2d_fwd_with_add` | `ops/rmsnorm.py` | `rmsnorm_with_add@1` | ✓ | ✓ | GLM-5.3 | `ops/rmsnorm/` |
 | `flash_attn_varlen_func` | `ops/mha.py` | `flash_attn_varlen@1` | ✓ | ✓ | GLM-5.3 | `ops/mha/` |
 | `pertoken_quant` | `ops/quant.py` | `pertoken_quant@1` |  | ✓ |  | `ops/quant/` |
@@ -47,7 +47,7 @@
 | `biased_grouped_topk` | `ops/topk.py` | `biased_grouped_topk@1` | ✓ | ✓ | GLM-5.3 | `ops/topk/` |
 | `topk_gating` | `ops/topk.py` | `topk_gating@1` | ✓ | ✓ |  | `ops/topk/` |
 | `fused_moe` | `fused_moe.py` | `fused_moe@2` | ✓ | ✓ | GLM-5.3 | `fused_moe/` |
-| `tgemm.mm` | `tuned_gemm.py` | `gemm_a16w16@1` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `tuned_gemm/` |
+| `tgemm.mm` | `tuned_gemm.py` | `gemm_a16w16@1` | ✓ | ✓ | GLM-5.3（SGLang） | `tuned_gemm/` |
 | `fused_recurrent_kda` | `ops/triton/attention/kda.py` | `fused_recurrent_kda@1` |  | ✓ |  | `ops/triton/attention/kda/` |
 | `fused_recurrent_kda_packed_decode` | `ops/triton/attention/kda.py` | `fused_recurrent_kda_packed_decode@1` |  | ✓ |  | `ops/triton/attention/kda/` |
 | `gemm_a16w16` | `ops/triton/gemm/basic/gemm_a16w16.py` | `gemm_a16w16_activation@1` | ✓ | ✓ |  | `ops/triton/gemm/basic/gemm_a16w16/` |
@@ -86,7 +86,7 @@
 
 | aiter 的函数 | 所在文件 | SGLang | vLLM | 重点模型 |
 |---|---|---|---|---|
-| `get_mla_metadata_v1` | `ops/attention.py` | ✓ | ✓ | GLM-5.3（仅 vLLM） |
+| `get_mla_metadata_v1` | `ops/attention.py` | ✓ | ✓ | GLM-5.3（vLLM） |
 | `fused_bf16_bmm_cat_quant_pad_mla` | `ops/triton/fusions/fused_bf16_bmm_cat_quant_pad_mla.py` |  | ✓ |  |
 | `fused_mla_prefill_qkv_fp8` | `ops/triton/fusions/fused_mla_prefill_qkv_fp8.py` |  | ✓ |  |
 | `gather_kv_b_proj` | `ops/triton/gather_kv_b_proj.py` |  | ✓ |  |
@@ -98,7 +98,7 @@
 
 | aiter 的函数 | 所在文件 | SGLang | vLLM | 重点模型 |
 |---|---|---|---|---|
-| `flydsl_fp8_mqa_logits` | `ops/flydsl/fp8_mqa_logits_kernels.py` | ✓ | ✓ | GLM-5.3（仅 vLLM） |
+| `flydsl_fp8_mqa_logits` | `ops/flydsl/fp8_mqa_logits_kernels.py` | ✓ | ✓ | GLM-5.3（vLLM） |
 | `deepgemm_fp8_paged_mqa_logits_persistent_schedule` | `ops/triton/attention/pa_mqa_logits.py` | ✓ |  |  |
 | `deepgemm_fp8_paged_mqa_logits_stage1` | `ops/triton/attention/pa_mqa_logits.py` |  | ✓ |  |
 | `flydsl_pa_mqa_logits_fp4` | `ops/flydsl/kernels/mqa_logits/pa_mqa_logits_fp4.py` | ✓ |  |  |
@@ -280,7 +280,7 @@
 
 | aiter 的函数 | 所在文件 | SGLang | vLLM | 重点模型 |
 |---|---|---|---|---|
-| `CustomAllreduce` | `dist/device_communicators/custom_all_reduce.py` | ✓ | ✓ | GLM-5.3（仅 vLLM） |
+| `CustomAllreduce` | `dist/device_communicators/custom_all_reduce.py` | ✓ | ✓ | GLM-5.3（vLLM） |
 | `qr_all_reduce_rmsnorm` | `ops/quick_all_reduce.py` |  | ✓ |  |
 | `QuickAllReduceInt4` | `ops/flydsl/quick_allreduce.py` |  | ✓ |  |
 
@@ -288,7 +288,7 @@
 
 | aiter 的函数 | 所在文件 | SGLang | vLLM | 重点模型 |
 |---|---|---|---|---|
-| `shuffle_weight` | `ops/shuffle.py` | ✓ | ✓ | GLM-5.3（仅 vLLM） |
+| `shuffle_weight` | `ops/shuffle.py` | ✓ | ✓ | GLM-5.3（vLLM） |
 | `e8m0_shuffle` | `utility/fp4_utils.py` | ✓ | ✓ |  |
 | `mega_mhc_shuffle_fn` | `ops/mega_mhc.py` |  | ✓ |  |
 | `moe_shuffle_scale` | `ops/shuffle.py` | ✓ |  |  |
