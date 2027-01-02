@@ -1,0 +1,35 @@
+model: DeepSeek-V4.1-Flash
+precision: MXFP4
+weights: deepseek-ai/DeepSeek-V4.1-Flash
+# Based on its MI355X high-throughput command, the one without the mono kernel
+source: https://docs.sglang.io/cookbook/autoregressive/DeepSeek/DeepSeek-V4_1
+# What differs from it, and why
+changes:
+  - added SGLANG_SIMULATE_ACC_*, so that AKLR off and on accept the same number of draft tokens, InferenceX's 3.51 a step
+servers:
+  - concurrency: [1, 4, 16]
+    gpus: 2
+    env:
+      SGLANG_USE_ROCM700A: "0"
+      TORCH_BLAS_PREFER_HIPBLASLT: "1"
+      SGLANG_OPT_HIP_OPUS_SPARSE_PREFILL: "true"
+      SGLANG_HIP_DSV41_INDEX_K_PAGE8: "1"
+      SGLANG_SIMULATE_ACC_LEN: "3.51"
+      SGLANG_SIMULATE_ACC_METHOD: match-expected
+      SGLANG_SIMULATE_ACC_TOKEN_MODE: real-draft-token
+    server_args: |
+      --trust-remote-code
+      --tp-size 2
+      --ep-size 1
+      --mem-fraction-static 0.85
+      --speculative-algorithm DSPARK
+      --speculative-dspark-block-size 5
+      --enforce-shared-experts-fusion
+      --fp8-gemm-backend aiter
+      --enable-decoder-swa-bounded-replay
+      --cuda-graph-max-bs-decode 128
+      --max-running-requests 128
+      --cuda-graph-backend-prefill disabled
+      --engram-config '{"placement": "cpu"}'
+      --reasoning-parser auto
+      --tool-call-parser auto

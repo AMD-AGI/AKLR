@@ -1,0 +1,33 @@
+model: Qwen3.8-Flash-Next
+precision: MXFP4
+weights: amd/Qwen3.8-Flash-Next-Quark-MXFP4
+# Its MXFP4 settings for MI355X, on one GPU
+source: https://recipes.vllm.ai/Qwen/Qwen3.8-Flash-Next?hardware=mi355x&variant=mxfp4&strategy=single_node_tp
+# What differs from it, and why
+changes:
+  - added --kv-cache-dtype and indexer_kv_dtype fp8, as SGLang has them and the recipe on other GPUs
+  - added --language-model-only, the requests have no images
+  - 128 running requests, for the questions sent at a time
+  - added MTP with the recipe's 3 draft tokens
+  - added enable_thinking false, to keep the answers short
+servers:
+  - concurrency: [64]
+    gpus: 1
+    env:
+      VLLM_ROCM_USE_AITER: "1"
+      VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS: "1"
+      AITER_USE_FLYDSL_MOE_SORTING: "1"
+    server_args: |
+      --tensor-parallel-size 1
+      --language-model-only
+      --gdn-prefill-backend aiter_flydsl
+      --kv-cache-dtype fp8
+      --attention-config '{"indexer_kv_dtype": "fp8"}'
+      --enable-prefix-caching
+      --max-model-len 262144
+      --max-num-seqs 128
+      --reasoning-parser qwen3
+      --tool-call-parser qwen3_coder
+      --enable-auto-tool-choice
+      --default-chat-template-kwargs '{"enable_thinking": false}'
+      --speculative-config '{"method": "mtp", "num_speculative_tokens": 3}'

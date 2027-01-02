@@ -1,0 +1,30 @@
+model: DeepSeek-V4.1-Flash
+precision: MXFP4
+weights: deepseek-ai/DeepSeek-V4.1-Flash
+# Its MI355X high-throughput command, the one without the mono kernel
+source: https://docs.sglang.io/cookbook/autoregressive/DeepSeek/DeepSeek-V4_1
+changes: []
+servers:
+  - concurrency: [64]
+    gpus: 2
+    env:
+      SGLANG_USE_ROCM700A: "0"
+      TORCH_BLAS_PREFER_HIPBLASLT: "1"
+      SGLANG_OPT_HIP_OPUS_SPARSE_PREFILL: "true"
+      SGLANG_HIP_DSV41_INDEX_K_PAGE8: "1"
+    server_args: |
+      --trust-remote-code
+      --tp-size 2
+      --ep-size 1
+      --mem-fraction-static 0.85
+      --speculative-algorithm DSPARK
+      --speculative-dspark-block-size 5
+      --enforce-shared-experts-fusion
+      --fp8-gemm-backend aiter
+      --enable-decoder-swa-bounded-replay
+      --cuda-graph-max-bs-decode 128
+      --max-running-requests 128
+      --cuda-graph-backend-prefill disabled
+      --engram-config '{"placement": "cpu"}'
+      --reasoning-parser auto
+      --tool-call-parser auto

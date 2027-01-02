@@ -1,0 +1,35 @@
+model: GLM-5.3
+precision: FP8
+weights: zai-org/GLM-5.3
+# Based on its MI355X FP8 command for concurrency 8 and 10, the one without the mono kernel
+source: https://docs.sglang.io/cookbook/autoregressive/GLM/GLM-5.3
+# What differs from it, and why
+changes:
+  - removed the HiCache options, they keep a conversation for its next turn, and here each has one
+  - 128 running requests, so that one command serves every concurrency
+  - added SGLANG_SIMULATE_ACC_*, so that AKLR off and on accept the same number of draft tokens, InferenceX's 2.94 a step
+servers:
+  - concurrency: [1, 4, 16]
+    gpus: 8
+    env:
+      SGLANG_OPT_USE_TOPK_V2: "false"
+      SGLANG_SIMULATE_ACC_LEN: "2.94"
+      SGLANG_SIMULATE_ACC_METHOD: match-expected
+      SGLANG_SIMULATE_ACC_TOKEN_MODE: real-draft-token
+    server_args: |
+      --trust-remote-code
+      --tp-size 8
+      --kv-cache-dtype fp8_e4m3
+      --dsa-prefill-backend triton
+      --dsa-decode-backend triton
+      --chunked-prefill-size 32768
+      --mem-fraction-static 0.85
+      --max-running-requests 128
+      --cuda-graph-max-bs-decode 128
+      --speculative-algorithm EAGLE
+      --speculative-num-steps 3
+      --speculative-eagle-topk 1
+      --speculative-num-draft-tokens 4
+      --tool-call-parser glm47
+      --reasoning-parser glm45
+      --watchdog-timeout 1800

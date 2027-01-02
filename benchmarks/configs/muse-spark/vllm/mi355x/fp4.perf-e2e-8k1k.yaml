@@ -1,0 +1,34 @@
+model: Muse-Spark-Open
+precision: MXFP4
+weights: amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4
+# Its MI355X command with the draft model
+source: https://recipes.vllm.ai/meta-models/Muse-Spark-Open-816B-A42B?hardware=mi355x&variant=mxfp4&strategy=single_node_tep&features=reasoning,tool_calling,spec_decoding
+# What differs from it, and why
+changes:
+  - synthetic acceptance instead of block, so that AKLR off and on accept the same number of draft tokens. InferenceX has no number for this draft model: 4.18 is that of Muse's other one, DFlash2
+servers:
+  - concurrency: [1, 4, 16]
+    gpus: 8
+    env:
+      VLLM_ROCM_USE_AITER: "1"
+      VLLM_ROCM_MUSE_MOE_REDUCE_DTYPE: bf16
+      VLLM_USE_BREAKABLE_CUDAGRAPH: "1"
+      AITER_UNIFIED_ATTN_SHORT_QUERY_3D: "1"
+      VLLM_KV_CACHE_LAYOUT: LBHNC
+      VLLM_USE_RUST_FRONTEND: "1"
+    server_args: |
+      --enable-expert-parallel
+      --tensor-parallel-size 8
+      --dtype bfloat16
+      --distributed-executor-backend mp
+      --language-model-only
+      --compilation-config '{"cudagraph_mode": "FULL_AND_PIECEWISE"}'
+      --enable-chunked-prefill
+      --attention-backend ROCM_AITER_FA
+      --max-model-len 32768
+      --max-num-seqs 128
+      --max-num-batched-tokens 8192
+      --reasoning-parser muse
+      --enable-auto-tool-choice
+      --tool-call-parser muse
+      --speculative-config '{"method": "dspark", "model": "Inferact/Muse-Spark-Open-DSpark", "num_speculative_tokens": 7, "draft_sample_method": "probabilistic", "rejection_sample_method": "synthetic", "enable_adaptive_verification": false, "attention_backend": "ROCM_AITER_FA", "synthetic_acceptance_length": 4.18}'

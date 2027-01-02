@@ -9,6 +9,7 @@ tests 只测框架：core、evaluation，plugins 里各算子共用的部分，�
 | `core/` | `aklr/core` 的测试 |
 | `evaluation/` | `aklr/evaluation` 的测试 |
 | `plugins/` | `aklr/plugins` 里各算子共用的代码的测试：算子怎么声明自己要接管什么，框架怎么检查这些声明，怎么向 aiter、SGLang、vLLM 登记 |
+| `benchmarks/` | `benchmarks/configs` 里的配置都能读取，并且都能在 CI 的选项里选到 |
 | `lint/` | `scripts/lint/` 下脚本的测试。目前有目录规则的检查 `check_plugin_layout.py`，用测试里造出来的目录树 |
 | `fake_op/` | 假算子：`Sum` 是单卡算子，`AllSum` 是多卡算子。`kernels.py` 里是生成它们的 kernel 文件和结果文件的函数 |
 | `conftest.py` | 公共的 fixture。`operator` 和 `dist_operator` 把假算子放进一个临时的算子目录；kernel 也编译到临时目录里，不使用 `~/.cache/aklr/kernels` 里已有的缓存 |

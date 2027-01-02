@@ -1,0 +1,29 @@
+model: GLM-5.3
+precision: FP8
+weights: zai-org/GLM-5.3
+# Based on its command for MI355X, and the speculative decoding of its AMD example
+source: https://recipes.vllm.ai/zai-org/GLM-5.3?hardware=mi355x
+# What differs from it, and why
+changes:
+  - 128 running requests, for the questions sent at a time
+servers:
+  - concurrency: [64]
+    gpus: 8
+    env:
+      VLLM_ROCM_USE_AITER: "1"
+      VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS: "1"
+      VLLM_ROCM_USE_AITER_TRITON_SPARSE_MLA: "1"
+      VLLM_USE_RUST_FRONTEND: "1"
+    server_args: |
+      --tokenizer-mode glm5_next
+      --kv-cache-dtype fp8_e4m3
+      --tensor-parallel-size 8
+      --linear-backend aiter
+      --moe-backend aiter
+      --tool-call-parser glm47
+      --enable-auto-tool-choice
+      --reasoning-parser glm47
+      --gpu-memory-utilization 0.80
+      --max-model-len 524288
+      --max-num-seqs 128
+      --speculative-config '{"method": "mtp", "num_speculative_tokens": 5}'
