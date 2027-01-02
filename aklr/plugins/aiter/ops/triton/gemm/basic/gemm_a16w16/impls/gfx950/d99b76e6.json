@@ -10,7 +10,10 @@
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 1
+          "range": [
+            1,
+            16
+          ]
         },
         "n": {
           "fixed": 7168
@@ -54,7 +57,10 @@
         "persistent": {
           "scalar": false
         }
-      }
+      },
+      "traces": [
+        "traces/m_1_16.json"
+      ]
     }
   ],
   "language": "flydsl",

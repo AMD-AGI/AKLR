@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from collections.abc import Mapping
 from typing import Any
 
 import torch
@@ -19,6 +20,15 @@ n = Axis(name="n", description="output columns")
 k = Axis(name="k", description="reduction length")
 
 
+class _GemmDefinition(Definition):
+    """dtype is that of the result: y's where a y is given, else x's where the call says none."""
+
+    def bind(self, args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> dict[str, Any]:
+        call = super().bind(args, kwargs)
+        call["dtype"] = _out_dtype(call)
+        return call
+
+
 @aiter_op(
     target="gemm_a16w16_activation",
     op_version=1,
@@ -32,7 +42,7 @@ class GemmA16W16Activation(Operator):
 
     name = "aiter.gemm_a16w16_activation@1"
     requires = {"aiter": ">=0.1.30"}
-    definition = Definition(
+    definition = _GemmDefinition(
         description=(
             "y = x @ w.T + bias in 16 bits (or float32 out), written into y when given; calls with an"
             " activation or skip_reduce=True are left to aiter (supports)"

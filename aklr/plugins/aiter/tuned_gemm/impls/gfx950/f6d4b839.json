@@ -8,50 +8,6 @@
       "operator": "aiter.gemm_a16w16@1",
       "axes": {
         "m": {
-          "fixed": 7
-        },
-        "n": {
-          "fixed": 384
-        },
-        "k": {
-          "fixed": 7168
-        }
-      },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
           "fixed": 14
         },
         "n": {
@@ -272,50 +228,6 @@
       "operator": "aiter.gemm_a16w16@1",
       "axes": {
         "m": {
-          "fixed": 49
-        },
-        "n": {
-          "fixed": 384
-        },
-        "k": {
-          "fixed": 7168
-        }
-      },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
           "fixed": 56
         },
         "n": {
@@ -361,50 +273,6 @@
       "axes": {
         "m": {
           "fixed": 70
-        },
-        "n": {
-          "fixed": 384
-        },
-        "k": {
-          "fixed": 7168
-        }
-      },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
-          "fixed": 84
         },
         "n": {
           "fixed": 384
@@ -580,314 +448,6 @@
       "operator": "aiter.gemm_a16w16@1",
       "axes": {
         "m": {
-          "fixed": 140
-        },
-        "n": {
-          "fixed": 384
-        },
-        "k": {
-          "fixed": 7168
-        }
-      },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
-          "fixed": 154
-        },
-        "n": {
-          "fixed": 384
-        },
-        "k": {
-          "fixed": 7168
-        }
-      },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
-          "fixed": 168
-        },
-        "n": {
-          "fixed": 384
-        },
-        "k": {
-          "fixed": 7168
-        }
-      },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
-          "fixed": 182
-        },
-        "n": {
-          "fixed": 384
-        },
-        "k": {
-          "fixed": 7168
-        }
-      },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
-          "fixed": 196
-        },
-        "n": {
-          "fixed": 384
-        },
-        "k": {
-          "fixed": 7168
-        }
-      },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
-          "fixed": 210
-        },
-        "n": {
-          "fixed": 384
-        },
-        "k": {
-          "fixed": 7168
-        }
-      },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
-          "fixed": 224
-        },
-        "n": {
-          "fixed": 384
-        },
-        "k": {
-          "fixed": 7168
-        }
-      },
-      "inputs": {
-        "A": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "B": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "otype": {
-          "scalar": null
-        },
-        "scale_a": {
-          "tensor": null
-        },
-        "scale_b": {
-          "tensor": null
-        },
-        "scale_c": {
-          "tensor": null
-        },
-        "out": {
-          "tensor": null
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16@1",
-      "axes": {
-        "m": {
           "fixed": 256
         },
         "n": {
@@ -927,6 +487,56 @@
           "tensor": null
         }
       }
+    },
+    {
+      "operator": "aiter.gemm_a16w16@1",
+      "axes": {
+        "m": {
+          "range": [
+            2049,
+            4096
+          ]
+        },
+        "n": {
+          "fixed": 384
+        },
+        "k": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "A": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "B": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "otype": {
+          "scalar": null
+        },
+        "scale_a": {
+          "tensor": null
+        },
+        "scale_b": {
+          "tensor": null
+        },
+        "scale_c": {
+          "tensor": null
+        },
+        "out": {
+          "tensor": null
+        }
+      },
+      "traces": [
+        "traces/m_2049_4096.json"
+      ]
     }
   ],
   "language": "flydsl",

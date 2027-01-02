@@ -8,7 +8,7 @@
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 6
+          "fixed": 64
         },
         "n": {
           "fixed": 2048
@@ -58,7 +58,7 @@
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 12
+          "fixed": 128
         },
         "n": {
           "fixed": 2048
@@ -108,7 +108,10 @@
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 18
+          "range": [
+            1,
+            16
+          ]
         },
         "n": {
           "fixed": 2048
@@ -152,13 +155,19 @@
         "persistent": {
           "scalar": false
         }
-      }
+      },
+      "traces": [
+        "traces/m_1_16.json"
+      ]
     },
     {
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 24
+          "range": [
+            17,
+            32
+          ]
         },
         "n": {
           "fixed": 2048
@@ -202,13 +211,19 @@
         "persistent": {
           "scalar": false
         }
-      }
+      },
+      "traces": [
+        "traces/m_17_32.json"
+      ]
     },
     {
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 30
+          "range": [
+            4097,
+            8192
+          ]
         },
         "n": {
           "fixed": 2048
@@ -252,7 +267,66 @@
         "persistent": {
           "scalar": false
         }
-      }
+      },
+      "traces": [
+        "traces/m_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "aiter.gemm_a16w16_activation@1",
+      "axes": {
+        "m": {
+          "range": [
+            32769,
+            65536
+          ]
+        },
+        "n": {
+          "fixed": 2048
+        },
+        "k": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": "bfloat16"
+        },
+        "y": {
+          "tensor": null
+        },
+        "config": {
+          "scalar": null
+        },
+        "activation": {
+          "scalar": null
+        },
+        "skip_reduce": {
+          "scalar": false
+        },
+        "kernel_type": {
+          "scalar": "bandwidth_bound"
+        },
+        "persistent": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/m_32769_65536.json"
+      ]
     }
   ],
   "language": "flydsl",

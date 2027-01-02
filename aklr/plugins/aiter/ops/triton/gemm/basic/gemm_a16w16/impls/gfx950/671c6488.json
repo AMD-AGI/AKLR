@@ -10,7 +10,10 @@
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 66
+          "range": [
+            1,
+            16
+          ]
         },
         "n": {
           "fixed": 7168
@@ -54,13 +57,19 @@
         "persistent": {
           "scalar": false
         }
-      }
+      },
+      "traces": [
+        "traces/m_1_16.json"
+      ]
     },
     {
       "operator": "aiter.gemm_a16w16_activation@1",
       "axes": {
         "m": {
-          "fixed": 72
+          "range": [
+            17,
+            32
+          ]
         },
         "n": {
           "fixed": 7168
@@ -104,57 +113,10 @@
         "persistent": {
           "scalar": false
         }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a16w16_activation@1",
-      "axes": {
-        "m": {
-          "fixed": 322
-        },
-        "n": {
-          "fixed": 7168
-        },
-        "k": {
-          "fixed": 1536
-        }
       },
-      "inputs": {
-        "x": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "w": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "dtype": {
-          "scalar": "bfloat16"
-        },
-        "y": {
-          "tensor": null
-        },
-        "config": {
-          "scalar": null
-        },
-        "activation": {
-          "scalar": null
-        },
-        "skip_reduce": {
-          "scalar": false
-        },
-        "kernel_type": {
-          "scalar": "bandwidth_bound"
-        },
-        "persistent": {
-          "scalar": false
-        }
-      }
+      "traces": [
+        "traces/m_17_32.json"
+      ]
     }
   ],
   "language": "flydsl",
