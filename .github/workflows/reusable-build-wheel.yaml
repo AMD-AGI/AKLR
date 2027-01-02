@@ -25,7 +25,7 @@ env:
 jobs:
   build:
     name: build wheel
-    runs-on: aklr-cpu
+    runs-on: aklr-cpu-8core
     timeout-minutes: 350
     container: ${{ inputs.image }}
     env:

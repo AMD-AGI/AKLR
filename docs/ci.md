@@ -118,7 +118,7 @@ python3 -m aklr evaluate --tasks static_check --out <目录>
 
 ### 4.2 tests（已实现）
 
-tests 测框架，见 [../tests/README.md](../tests/README.md)。它在没有 GPU 的 `aklr-cpu` 上运行，镜像是 `stack.json` 的 `aiter_image`。镜像的名字由 `plan` 给出，所以它要等 `plan`。
+tests 测框架，见 [../tests/README.md](../tests/README.md)。它在没有 GPU 的 `aklr-cpu-8core` 上运行，镜像是 `stack.json` 的 `aiter_image`。镜像的名字由 `plan` 给出，所以它要等 `plan`。
 
 下面的测试在 CI 里会跳过。改到它们测的代码时，要在有 GPU 的机器上自己运行：
 
@@ -137,8 +137,8 @@ lint、`static-check`、`plan` 和 tests 都通过之后，每个 plugin 各自�
 flowchart TB
     plan["plan<br/>选出要评测的 kernel 和机器"]
     wheel["build wheel<br/>提前编译 kernel，打成 wheel"]
-    subgraph cpu["cpu：没有 GPU，每个 task 一个 job"]
-        static["static_check<br/>从 wheel 运行"]
+    subgraph cpu["没有 GPU，每个 task 一个 job"]
+        static["cpu-8core：static_check<br/>从 wheel 运行"]
     end
     subgraph gpu["gpu：每种型号一个 job，占用一整台机器"]
         direction TB
@@ -157,14 +157,14 @@ flowchart TB
 | 步骤 | 页面上的名字，以 vLLM 为例 | 在哪里运行 |
 |---|---|---|
 | `plan` | `plan` | GitHub 的机器 |
-| `build wheel` | `vllm / wheel / build wheel` | `aklr-cpu` |
-| `cpu` | `vllm / static_check` | `aklr-cpu` |
+| `build wheel` | `vllm / wheel / build wheel` | `aklr-cpu-8core` |
+| `cpu-8core` | `vllm / static_check` | `aklr-cpu-8core` |
 | `gpu` | `vllm / GPU tasks (MI300X)`、`vllm / GPU tasks (MI355X)` | `aklr-gpu-mi300x`、`aklr-gpu-mi355x` |
 | `speed` | `vllm / speed` | GitHub 的机器 |
 | `publish` | `publish (vllm)` | GitHub 的机器 |
 
 - 一种型号上没有要评测的 kernel，就没有它的 job。一个 plugin 没有要评测的 kernel，就只运行 `build wheel`；改动也不影响它的 wheel 时，例如只改了文档，`build wheel` 也不运行。
-- 不需要 GPU 的 task 先运行，在 CPU 上就能发现的错误不会占用 GPU 机器。
+- 不需要 GPU 的 task 先运行，在 CPU 上就能发现的错误不会占用 GPU 机器。它们按需要的核数分成不同的 job，现在只有 `cpu-8core`。`gpu` 等所有这些 job 都完成才开始。
 
 有 job 失败时：
 
@@ -241,12 +241,12 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 | task | job | 运行哪里的代码 |
 |---|---|---|
-| `static_check` | `cpu`，单独一个 | wheel |
+| `static_check` | `cpu-8core`，单独一个 | wheel |
 | `race` | 暂时不运行 | |
 | `correctness`、`cudagraph`、`torch_compile`、`performance` | `gpu`，同一步里依次运行 | wheel |
 | `waitcheck` | `gpu`，单独一步，结论也单独列出 | 源码 |
 
-- `race` 暂时不在 CI 运行，写完 kernel 后在本地运行：它在 CPU 上模拟 GPU，评测 SGLang 的 71 个 kernel 用了近两个半小时，GPU 评测要等它。不运行的 task 写在 `.github/scripts/plugin_ci.py` 的 `LEFT_OUT` 里。恢复时把它从那里去掉，再加回 `cpu` 的 matrix。
+- `race` 暂时不在 CI 运行，写完 kernel 后在本地运行：它在 CPU 上模拟 GPU，评测 SGLang 的 71 个 kernel 用了近两个半小时，GPU 评测要等它。不运行的 task 写在 `.github/scripts/plugin_ci.py` 的 `LEFT_OUT` 里。恢复时把它从那里去掉，再加到一个 CPU job 的 matrix。
 - `waitcheck` 要用运行时编译出的代码，所以从源码运行：从 wheel 里加载的 kernel，它取不到指令。
 - `waitcheck` 用到镜像里没有的工具 rocjitsu，先用 `.github/actions/setup-rocjitsu` 安装。漏了这一步，它会被跳过，CI 不会报错，所以不能省。编译 rocjitsu 要十几分钟，结果存在 Actions cache 里，每个镜像一份。
 - `waitcheck` 没能检查某个 kernel 时，例如取不到编译出的指令，这个 kernel 不算失败，页面上会列出来。
@@ -264,7 +264,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 ### 5.7 怎么看结果
 
 - `plan` 的页面：每个 plugin 在每种型号上要评测几个 kernel。具体是哪些，在 artifact `plan` 里。
-- `cpu` 和 `gpu` 的页面：通过、失败和跳过的数量，失败的 kernel 和第一条原因，以及 artifact 的链接。
+- `cpu-8core` 和 `gpu` 的页面：通过、失败和跳过的数量，失败的 kernel 和第一条原因，以及 artifact 的链接。
 - artifact `<plugin>-results-<job>`：每个 kernel 的 `<编号>.report.txt` 和 `<编号>.results.json`，以及日志 `evaluate.log`。`waitcheck` 的在它的 `waitcheck/` 目录下。
 - `speed` 的页面：哪些 kernel 在所有型号上都不够快，差多少。
 
@@ -272,7 +272,8 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 | 要做什么 | 改哪里 |
 |---|---|
-| 增加一个 task | 加到 `aklr/evaluation/tasks/`，再写进 `.github/workflows/reusable-plugin.yaml`：不需要 GPU 的加到 `cpu` 的 matrix，需要的加到 `gpu` 的 `--tasks`。漏了写，kernel 缺少它的结果，`speed` 会失败 |
+| 增加一个 task | 加到 `aklr/evaluation/tasks/`，再写进 `.github/workflows/reusable-plugin.yaml`：不需要 GPU 的加到 `cpu-8core` 的 matrix，需要的加到 `gpu` 的 `--tasks`。漏了写，kernel 缺少它的结果，`speed` 会失败 |
+| 增加一种核数的 CPU job | 在 `reusable-plugin.yaml` 里照 `cpu-8core` 加一个，改 `runs-on` 和 `OMP_NUM_THREADS`，并加到 `gpu` 的 `needs`。runner 的标签写进 `.github/actionlint.yaml` |
 | 给一个 task 安装工具 | 加一个 `.github/actions/setup-<工具>`，并在 `reusable-plugin.yaml` 里加一步调用它 |
 | 增加一个 plugin 或一种型号 | `.github/scripts/plugin_ci.py` 的 `PLUGINS` 或 `RUNNERS` |
 
@@ -322,9 +323,9 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 ### 8.2 机器
 
-- `aklr-cpu` 是 SaFE 上 `global-cpu` 里的 30 个 runner，每个 8 核、32 GB 内存、70 GB 磁盘。它们上面的 job 都要在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
+- `aklr-cpu-8core` 是 SaFE 上 `global-cpu` 里的一组 runner，每个 8 核、32 GB 内存。标签末尾是核数。它们上面的 job 都要在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
 - 一个 GPU job 占用一整台机器，机器不够时排队。开始时发现有人在用 GPU，job 就失败，之后重新运行即可。
-- `publish` 用到机器人的私钥，不能放到 `aklr-cpu` 上，因为那里也运行 PR 的代码。
+- `publish` 用到机器人的私钥，不能放到 `aklr-cpu-8core` 上，因为那里也运行 PR 的代码。
 
 ### 8.3 依赖
 
