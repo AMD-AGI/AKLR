@@ -21,7 +21,7 @@ from server import HOST, check_machine, first_gpus_of_servers, serve
 from task import Config, logger, run_client, run_task
 
 _REQUEST_TIMEOUT_S = 7200
-_MAX_ANSWER_TOKENS = 2048  # for tasks that set no limit: lm-eval's default of 256 may cut an answer off
+_MAX_ANSWER_TOKENS = 2048  # a model that thinks first needs more than lm-eval's 128 and 256
 _MIN_SCORE = 50  # a lower score without AKLR means that the test is set up wrong
 _NIAH_TOKENS = 32768
 
@@ -37,7 +37,8 @@ class _Suite:
 
 
 _SUITES = {
-    "GSM8K": _Suite(tasks=("gsm8k",), metric="exact_match,strict-match", tolerance=1),
+    # flexible-extract takes the last number as the answer, strict-match only one written "#### 18"
+    "GSM8K": _Suite(tasks=("gsm8k",), metric="exact_match,flexible-extract", tolerance=1),
     # Needle in a haystack. Some kernels are only used with a long context.
     "NIAH 32K": _Suite(
         tasks=("niah_single_2", "niah_multikey_2", "niah_multivalue"),
@@ -67,15 +68,15 @@ def measure(config: Config, out: Path) -> dict[str, Any]:
 
     with ThreadPoolExecutor(len(first_gpus)) as pool:
         off, on = pool.map(score, ("off", "on"), (first_gpus[0], first_gpus[-1]))
-    table, errors = {}, []
+    table, errors = {}, {}
     for name, suite in _SUITES.items():
         score_off, score_on = off[name]["Score (%)"], on[name]["Score (%)"]
-        table[name] = f"{score_off:.1f} → {score_on:.1f}"
         if score_off < _MIN_SCORE:
-            errors.append(f"{name} is too low even without AKLR: {score_off:.1f}")
+            errors[name] = f"{name} is too low even without AKLR: {score_off:.1f}"
         elif score_on < score_off - suite.tolerance:
-            errors.append(f"{name} is lower with AKLR: {table[name]}")
-    return {"error": "; ".join(errors) or None, "table": table, "details": {"off": off, "on": on}}
+            errors[name] = f"{name} is lower with AKLR: {score_off:.1f} → {score_on:.1f}"
+        table[name] = f"{score_on:.1f} {'✗' if name in errors else '✓'}"
+    return {"error": "; ".join(errors.values()) or None, "table": table, "details": {"off": off, "on": on}}
 
 
 def _evaluate(suite: _Suite, weights: str, port: int, concurrency: int, out: Path) -> float:
@@ -83,15 +84,16 @@ def _evaluate(suite: _Suite, weights: str, port: int, concurrency: int, out: Pat
         "model": weights,
         "base_url": f"http://{HOST}:{port}/v1/chat/completions",
         "tokenizer": snapshot_download(weights, local_files_only=True),
+        "trust_remote_code": True,  # some tokenizers are code in the model's repository
         "tokenized_requests": False,
         "num_concurrent": concurrency,
-        "max_gen_toks": _MAX_ANSWER_TOKENS,
         "timeout": _REQUEST_TIMEOUT_S,
     }
     command = ["lm_eval", "--model", "local-chat-completions", "--apply_chat_template"]
     command += ["--tasks", ",".join(suite.tasks), *suite.arguments]
     command += ["--model_args", ",".join(f"{name}={value}" for name, value in model_args.items())]
-    command += ["--output_path", str(out)]
+    # until replaces the tasks' stop words: "Question:" would cut off a model that writes it while it thinks
+    command += ["--gen_kwargs", f"max_gen_toks={_MAX_ANSWER_TOKENS},until=</s>", "--output_path", str(out)]
     run_client(command, out.with_suffix(".log"))
     [file] = out.rglob("results_*.json")
     results = json.loads(file.read_text())["results"]

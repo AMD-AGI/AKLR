@@ -11,6 +11,7 @@ Run it in the framework's image with AKLR installed. It writes result.json and t
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,38 @@ _PROMPTS_PER_CONCURRENCY = 10
 _MIN_PROMPTS = 100  # with fewer, low concurrencies are too noisy
 
 
+@dataclass(frozen=True)
+class _Client:
+    """A framework's own benchmark client."""
+
+    module: str
+    arguments: str
+    output_option: str  # takes the file of the results
+    throughput: str  # the names of two results, which differ
+    p90_latency: str
+
+
+_CLIENTS = {
+    "sglang": _Client(
+        module="sglang.benchmark.serving",
+        # its own warm-up would send the first measured prompt, which would then hit the prefix cache
+        arguments="--backend sglang --dataset-name random-ids --tokenize-prompt --random-range-ratio 1.0"
+        " --warmup-requests 0",
+        output_option="--output-file",
+        throughput="total_throughput",
+        p90_latency="p90_e2e_latency_ms",
+    ),
+    "vllm": _Client(
+        module="vllm.entrypoints.cli.main",
+        arguments="bench serve --dataset-name random --random-range-ratio 0 --ignore-eos --save-result"
+        " --percentile-metrics ttft,tpot,e2el --metric-percentiles 90 --trust-remote-code",
+        output_option="--result-filename",
+        throughput="total_token_throughput",
+        p90_latency="p90_e2el_ms",
+    ),
+}
+
+
 def measure(config: Config, out: Path) -> dict[str, Any]:
     """Measures every concurrency with AKLR off and on, on all GPUs at once."""
     check_machine(config)
@@ -54,7 +87,7 @@ def measure(config: Config, out: Path) -> dict[str, Any]:
         for mode, results in details.items():
             measured = {name: result for share in shares for name, result in share.result()[mode].items()}
             results |= {name: measured[name] for name in names}
-    return compare_speed(details, THROUGHPUT)
+    return compare_speed(details)
 
 
 def _measure_share(
@@ -67,45 +100,43 @@ def _measure_share(
         with serve(config, server, first_gpu=first_gpu, aklr=mode == "on", log=log) as port:
             for concurrency in concurrencies:
                 client_log = out / f"client_{mode}_c{concurrency}.log"
-                result = _measure_concurrency(config.weights, server.gpus, port, concurrency, client_log)
+                result = _measure_concurrency(config, server.gpus, port, concurrency, client_log)
                 results[f"c{concurrency}"] = result
                 logger.info("AKLR %s, c%d: %s", mode, concurrency, result)
     return measured
 
 
-def _measure_concurrency(weights: str, gpus: int, port: int, concurrency: int, log: Path) -> dict[str, float]:
+def _measure_concurrency(
+    config: Config, gpus: int, port: int, concurrency: int, log: Path
+) -> dict[str, float]:
     prompts = _PROMPTS_PER_CONCURRENCY * concurrency
     # The warm-up compiles the kernels. One wave of requests is not enough: later waves drift apart and mix
     # prefill with decode, which calls other kernels. The prompts must not be the measured ones, which would
     # then hit the prefix cache.
-    _send(weights, port, concurrency, prompts, seed=1_000_000 + concurrency, log=log)
-    result = _send(weights, port, concurrency, max(_MIN_PROMPTS, prompts), seed=concurrency, log=log)
-    return _metrics(result, gpus)
-
-
-def _metrics(result: dict[str, Any], gpus: int) -> dict[str, float]:
+    _send(config, port, concurrency, prompts, seed=1_000_000 + concurrency, log=log)
+    result = _send(config, port, concurrency, max(_MIN_PROMPTS, prompts), seed=concurrency, log=log)
+    client = _CLIENTS[config.framework]
     return {
-        THROUGHPUT: result["total_throughput"] / gpus,
+        THROUGHPUT: result[client.throughput] / gpus,
         INTERACTIVITY: 1000 / result["p90_tpot_ms"],
         INTERACTIVITY_P50: 1000 / result["median_tpot_ms"],
         # every request has the same number of output tokens
-        E2E_INTERACTIVITY: _OUTPUT_TOKENS * 1000 / result["p90_e2e_latency_ms"],
-        E2E_LATENCY: result["p90_e2e_latency_ms"] / 1000,
+        E2E_INTERACTIVITY: _OUTPUT_TOKENS * 1000 / result[client.p90_latency],
+        E2E_LATENCY: result[client.p90_latency] / 1000,
         TTFT: result["p90_ttft_ms"] / 1000,
     }
 
 
-def _send(weights: str, port: int, concurrency: int, prompts: int, seed: int, log: Path) -> dict[str, Any]:
-    results = log.with_suffix(".jsonl")
-    command = [sys.executable, "-m", "sglang.benchmark.serving", "--backend", "sglang"]
-    command += ["--host", HOST, "--port", str(port)]
-    command += ["--tokenizer", snapshot_download(weights, local_files_only=True)]
-    command += ["--dataset-name", "random-ids", "--tokenize-prompt", "--random-range-ratio", "1.0"]
+def _send(config: Config, port: int, concurrency: int, prompts: int, seed: int, log: Path) -> dict[str, Any]:
+    client, results = _CLIENTS[config.framework], log.with_suffix(".jsonl")
+    command = [sys.executable, "-m", client.module, *client.arguments.split()]
+    command += [client.output_option, str(results), "--host", HOST, "--port", str(port)]
+    command += ["--tokenizer", snapshot_download(config.weights, local_files_only=True)]
     command += ["--random-input-len", str(_INPUT_TOKENS), "--random-output-len", str(_OUTPUT_TOKENS)]
     command += ["--num-prompts", str(prompts), "--max-concurrency", str(concurrency), "--seed", str(seed)]
-    command += ["--output-file", str(results), "--disable-tqdm"]
+    command += ["--disable-tqdm"]
     run_client(command, log)
-    result = json.loads(results.read_text().splitlines()[-1])  # a line is appended for each run
+    result = json.loads(results.read_text().splitlines()[-1])  # SGLang's client appends a line
     if result["completed"] != prompts:
         raise BenchmarkError(f"only {result['completed']} of {prompts} requests completed, see {log.name}")
     return result

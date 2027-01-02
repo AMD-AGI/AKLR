@@ -1,0 +1,85 @@
+model: GLM-5.3
+precision: FP8
+weights: zai-org/GLM-5.3
+# Its MI355X FP8 commands for concurrency 1, with the mono kernel, and 16, without it
+source: https://docs.sglang.io/cookbook/autoregressive/GLM/GLM-5.3
+# What differs from it, and why
+changes:
+  - added SGLANG_SIMULATE_ACC_*, so that AKLR off and on accept the same number of draft tokens, InferenceX's 2.94 a step
+servers:
+  - concurrency: [1]
+    gpus: 8
+    env:
+      SGLANG_TIMEOUT_KEEP_ALIVE: "900"
+      SGLANG_OPT_USE_TOPK_V2: "false"
+      SGLANG_DSA_FUSE_TOPK: "true"
+      SGLANG_UNIFIED_RADIX_TREE_CORE_BACKEND: python
+      HSA_ENABLE_SDMA: "0"
+      SGLANG_MOE_COPY_WEIGHT_VIEWS_BEFORE_H2D: "1"
+      SGLANG_SIMULATE_ACC_LEN: "2.94"
+      SGLANG_SIMULATE_ACC_METHOD: match-expected
+      SGLANG_SIMULATE_ACC_TOKEN_MODE: real-draft-token
+    # AKLR's mono kernel replaces the one of sgl-amd-mono, which the image comes with
+    aklr_env:
+      SGLANG_PLUGINS: aklr
+    server_args: |
+      --trust-remote-code
+      --tp-size 8
+      --attention-backend dsa
+      --dsa-prefill-backend triton
+      --dsa-decode-backend triton
+      --fp8-gemm-backend auto
+      --kv-cache-dtype fp8_e4m3
+      --context-length 1048576
+      --enable-amd-monokernel
+      --chunked-prefill-size 32768
+      --mem-fraction-static 0.85
+      --max-running-requests 80
+      --cuda-graph-max-bs-decode 80
+      --cuda-graph-backend-decode full
+      --cuda-graph-backend-prefill breakable
+      --speculative-algorithm EAGLE
+      --speculative-num-steps 3
+      --speculative-eagle-topk 1
+      --speculative-num-draft-tokens 4
+      --random-seed 42
+      --tool-call-parser glm47
+      --reasoning-parser glm45
+      --watchdog-timeout 1800
+    # The dataset with conversations of up to 1M tokens, the model's longest context
+    client_args: --benchmark-duration 1200 --public-dataset semianalysis_cc_traces_weka_062126
+  - concurrency: [16]
+    gpus: 8
+    env:
+      SGLANG_TIMEOUT_KEEP_ALIVE: "900"
+      SGLANG_OPT_USE_TOPK_V2: "false"
+      SGLANG_SIMULATE_ACC_LEN: "2.94"
+      SGLANG_SIMULATE_ACC_METHOD: match-expected
+      SGLANG_SIMULATE_ACC_TOKEN_MODE: real-draft-token
+    # DCP 4 spreads the KV cache over four GPUs, so that the conversations fit
+    server_args: |
+      --trust-remote-code
+      --tp-size 8
+      --dcp-size 4
+      --dsa-prefill-backend triton
+      --dsa-decode-backend triton
+      --kv-cache-dtype fp8_e4m3
+      --chunked-prefill-size 32768
+      --max-prefill-tokens 16384
+      --prefill-max-requests 2
+      --enable-prefill-delayer
+      --prefill-delayer-max-delay-ms 800
+      --prefill-delayer-max-delay-passes 32
+      --prefill-delayer-queue-min-ratio 0.5
+      --mem-fraction-static 0.85
+      --max-running-requests 32
+      --cuda-graph-max-bs-decode 32
+      --cuda-graph-backend-prefill disabled
+      --speculative-algorithm EAGLE
+      --speculative-num-steps 3
+      --speculative-eagle-topk 1
+      --speculative-num-draft-tokens 4
+      --tool-call-parser glm47
+      --reasoning-parser glm45
+      --watchdog-timeout 1800
+    client_args: --benchmark-duration 1200 --public-dataset semianalysis_cc_traces_weka_062126

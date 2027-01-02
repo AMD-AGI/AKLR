@@ -44,12 +44,13 @@ class ServerConfig:
     server_args: str
     env: dict[str, str] = field(default_factory=dict)
     aklr_env: dict[str, str] = field(default_factory=dict)  # added to env when AKLR is on
+    aklr_args: str = ""  # added to server_args when AKLR is on
     client_args: str = ""  # for the program that sends the requests
 
 
 @dataclass(frozen=True)
 class Config:
-    """A file configs/<machine>/<framework>/<model>/<model>-<precision>.<task>.yaml, and the GPUs to use."""
+    """A file configs/<model>/<framework>/<machine>/<precision>.<task>.yaml, and the GPUs to run it on."""
 
     machine: str
     framework: str
@@ -65,7 +66,7 @@ class Config:
 def _load_config(path: Path, gpu_ids: list[int]) -> Config:
     fields = yaml.safe_load(path.read_text())
     fields["servers"] = [ServerConfig(**server) for server in fields["servers"]]
-    return Config(machine=path.parts[-4], framework=path.parts[-3], gpu_ids=gpu_ids, **fields)
+    return Config(machine=path.parts[-2], framework=path.parts[-3], gpu_ids=gpu_ids, **fields)
 
 
 def run_task(section: str, description: str, measure: Callable[[Config, Path], dict[str, Any]]) -> int:
@@ -85,8 +86,8 @@ def run_task(section: str, description: str, measure: Callable[[Config, Path], d
     if not args.config.name.endswith(suffix):
         parser.error(f"{section} needs a *{suffix} file, not {args.config.name}")
     path = args.config.resolve()
-    if path.parts[-5:-4] != ("configs",):  # the directories tell the machine and the framework
-        parser.error(f"{path} is not in configs/<machine>/<framework>/<model>/")
+    if path.parts[-5:-4] != ("configs",):  # the directories tell the framework and the machine
+        parser.error(f"{path} is not in configs/<model>/<framework>/<machine>/")
     if args.gpu_ids:
         gpu_ids = [int(gpu) for gpu in args.gpu_ids.split(",")]
     else:
@@ -119,11 +120,13 @@ def run_task(section: str, description: str, measure: Callable[[Config, Path], d
     return 1 if result["error"] else 0
 
 
-def compare_speed(details: dict[str, dict[str, dict[str, float]]], metric: str) -> dict[str, Any]:
-    """A speed test's part of the result. The speedup at each concurrency is that of the metric."""
-    speedups = {name: on[metric] / details["off"][name][metric] for name, on in details["on"].items()}
+def compare_speed(details: dict[str, dict[str, dict[str, float]]]) -> dict[str, Any]:
+    """A speed test's part of the result. At each concurrency there are two speedups, on the curve's axes."""
     return {
-        "table": {name: f"{speedup:.2f}x" for name, speedup in speedups.items()},
+        "table": {
+            name: [f"{on[axis] / details['off'][name][axis]:.2f}x" for axis in (THROUGHPUT, INTERACTIVITY)]
+            for name, on in details["on"].items()
+        },
         "details": details,
         "curve": {
             "y": THROUGHPUT,

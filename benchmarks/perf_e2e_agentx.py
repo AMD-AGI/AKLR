@@ -39,7 +39,8 @@ from task import (
 def measure(config: Config, out: Path) -> dict[str, Any]:
     """Measures every concurrency with AKLR off and on, on all GPUs at once.
 
-    Each measurement starts its own server: a used one still has the conversations in its cache.
+    Each measurement starts its own server: a used one still has the conversations in its cache. When one
+    fails, the other concurrencies still have a result.
     """
     check_machine(config)
     largest = max(config.servers, key=lambda server: server.gpus)
@@ -66,11 +67,22 @@ def measure(config: Config, out: Path) -> dict[str, Any]:
             for concurrency in server.concurrency
             for mode in ("off", "on")
         }
+    errors = {
+        key: error
+        for key, finished in runs.items()
+        if isinstance(error := finished.exception(), BenchmarkError)
+    }
+    failed = {name for _, name in errors}
     details: dict[str, dict[str, dict[str, float]]] = {"off": {}, "on": {}}
     for (mode, name), finished in runs.items():
-        details[mode][name] = finished.result()
-    # not the throughput: it includes the agent's pauses between two requests
-    return compare_speed(details, INTERACTIVITY)
+        if name not in failed:
+            details[mode][name] = finished.result()
+    reason = "; ".join(f"AKLR {mode}, {name}: {error}" for (mode, name), error in errors.items())
+    if not details["off"]:
+        raise BenchmarkError(reason)
+    result = compare_speed(details)
+    result["table"] |= dict.fromkeys(failed, "✗")
+    return result | {"error": reason or None}
 
 
 def _replay(weights: str, server: ServerConfig, concurrency: int, port: int, out: Path) -> dict[str, float]:
@@ -78,12 +90,8 @@ def _replay(weights: str, server: ServerConfig, concurrency: int, port: int, out
     command += ["--tokenizer", snapshot_download(weights, local_files_only=True)]
     command += ["--tokenizer-trust-remote-code", "--concurrency", str(concurrency)]
     command += ["--output-artifact-dir", str(out), *shlex.split(server.client_args)]
-    log = out.with_suffix(".log")
-    run_client(command, log)
-    result = json.loads((out / "profile_export_aiperf.json").read_text())
-    if failed := result["request_error_rate"]["avg"]:
-        raise BenchmarkError(f"{failed:.1f}% of the requests failed, see {log.name}")
-    return _metrics(result, server.gpus)
+    run_client(command, out.with_suffix(".log"))  # it fails if more than 10% of the requests do
+    return _metrics(json.loads((out / "profile_export_aiperf.json").read_text()), server.gpus)
 
 
 def _metrics(result: dict[str, Any], gpus: int) -> dict[str, float]:

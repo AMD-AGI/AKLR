@@ -1,0 +1,33 @@
+model: GLM-5.3
+precision: FP8
+weights: zai-org/GLM-5.3
+# Based on its command for MI355X, and the speculative decoding of its AMD example
+source: https://recipes.vllm.ai/zai-org/GLM-5.3?hardware=mi355x
+# What differs from it, and why
+changes:
+  - with AKLR on, its mono kernel: vLLM has none for this model
+  - added synthetic acceptance, so that AKLR off and on accept the same number of draft tokens, InferenceX's 3.48 a step
+servers:
+  - concurrency: [1, 16]
+    gpus: 8
+    env:
+      VLLM_ROCM_USE_AITER: "1"
+      VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS: "1"
+      VLLM_ROCM_USE_AITER_TRITON_SPARSE_MLA: "1"
+      VLLM_USE_RUST_FRONTEND: "1"
+    aklr_args: --monokernel
+    server_args: |
+      --tokenizer-mode glm5_next
+      --kv-cache-dtype fp8_e4m3
+      --tensor-parallel-size 8
+      --linear-backend aiter
+      --moe-backend aiter
+      --tool-call-parser glm47
+      --enable-auto-tool-choice
+      --reasoning-parser glm47
+      --gpu-memory-utilization 0.80
+      --max-model-len 524288
+      --max-num-seqs 32
+      --speculative-config '{"method": "mtp", "num_speculative_tokens": 5, "rejection_sample_method": "synthetic", "synthetic_acceptance_length": 3.48}'
+    # The conversations of up to 256K tokens, within --max-model-len
+    client_args: --benchmark-duration 1200 --public-dataset semianalysis_cc_traces_weka_062126_256k

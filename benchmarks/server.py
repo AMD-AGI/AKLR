@@ -14,30 +14,35 @@ import sys
 import time
 import urllib.request
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
+from huggingface_hub import snapshot_download
 from task import BenchmarkError, Config, ServerConfig
 
 from aklr.core.platform.device import machine
 
 HOST = "127.0.0.1"
-_LAUNCH_COMMANDS = {"sglang": [sys.executable, "-m", "sglang.launch_server", "--model-path"]}
+_LAUNCH_COMMANDS = {
+    "sglang": [sys.executable, "-m", "sglang.launch_server", "--model-path"],
+    "vllm": [sys.executable, "-m", "vllm.entrypoints.cli.main", "serve"],
+}
 # By default each process starts as many threads as the machine has cores. With several servers at once that
 # exceeds the container's limit, and they crash.
 _THREAD_LIMITS = {"OMP_NUM_THREADS": "16", "RAYON_NUM_THREADS": "16"}
 _READY_TIMEOUT_S = 7200
 _STOP_TIMEOUT_S = 120
-# When a plugin fails to load, SGLang only logs it and serves without it.
+_FREE_TIMEOUT_S = 300
+_READERS = 24  # files read at a time
+# When a plugin fails to load, the framework may only log it and serve without it.
 _AKLR_FAILURE = re.compile(r"Failed to (load|execute general) plugin:? aklr\b.*")
 
 
 def check_machine(config: Config) -> None:
-    """Raises if this is another type of machine, or a GPU to run on is in use."""
+    """Raises if this is another type of machine than the configuration's."""
     if (here := machine(0).lower()) != config.machine:
         raise BenchmarkError(f"the configuration is for {config.machine}, but this machine is {here}")
-    if busy := [gpu for gpu in _busy_gpus() if gpu in config.gpu_ids]:
-        raise BenchmarkError(f"GPUs {busy} are in use; free them or choose others with --gpu-ids")
 
 
 def first_gpus_of_servers(config: Config, server: ServerConfig) -> list[int]:
@@ -51,15 +56,19 @@ def first_gpus_of_servers(config: Config, server: ServerConfig) -> list[int]:
 @contextmanager
 def serve(config: Config, server: ServerConfig, *, first_gpu: int, aklr: bool, log: Path) -> Iterator[int]:
     """Starts a server on the GPUs from first_gpu on, yields its port once it is ready, and stops it."""
+    _wait_until_free(range(first_gpu, first_gpu + server.gpus))
+    _read_into_memory(config.weights)
     with socket.socket() as probe:
         probe.bind((HOST, 0))
         port = probe.getsockname()[1]
     command = [*_LAUNCH_COMMANDS[config.framework], config.weights, *shlex.split(server.server_args)]
-    command += ["--host", HOST, "--port", str(port)]
-    # Not HIP_VISIBLE_DEVICES: SGLang uses the GPU's number to pick the CPU cores near it.
-    command += ["--base-gpu-id", str(first_gpu)]
+    command += [*shlex.split(server.aklr_args if aklr else ""), "--host", HOST, "--port", str(port)]
     env = os.environ | _THREAD_LIMITS | server.env | (server.aklr_env if aklr else {})
     env["AKLR_PLUGIN"] = str(int(aklr))
+    if config.framework == "sglang":  # it uses the GPU's number to pick the CPU cores near it
+        command += ["--base-gpu-id", str(first_gpu)]
+    else:
+        env["HIP_VISIBLE_DEVICES"] = ",".join(map(str, range(first_gpu, first_gpu + server.gpus)))
     with log.open("w") as output:
         # its own session, so that all its processes can be stopped together
         process = subprocess.Popen(
@@ -74,12 +83,37 @@ def serve(config: Config, server: ServerConfig, *, first_gpu: int, aklr: bool, l
         _stop(process)
 
 
-def _busy_gpus() -> list[int]:
+def _wait_until_free(gpus: range) -> None:
+    """A server that has just stopped frees its memory late, and the next one would get less of it."""
+    deadline = time.monotonic() + _FREE_TIMEOUT_S
+    while busy := sorted(_busy_gpus() & set(gpus)):
+        if time.monotonic() > deadline:
+            raise BenchmarkError(f"GPUs {busy} are in use; free them or choose others with --gpu-ids")
+        time.sleep(2)
+
+
+def _busy_gpus() -> set[int]:
     shown = subprocess.check_output(["amd-smi", "metric", "--mem-usage", "--json"], text=True)
     gpus = json.loads(shown)["gpu_data"]
     # An idle GPU has a few hundred MB in use.
     used = {gpu["gpu"]: gpu["mem_usage"] for gpu in gpus}
-    return [gpu for gpu, mem in used.items() if mem["used_vram"]["value"] > 0.01 * mem["total_vram"]["value"]]
+    return {gpu for gpu, mem in used.items() if mem["used_vram"]["value"] > 0.01 * mem["total_vram"]["value"]}
+
+
+def _read_into_memory(weights: str) -> None:
+    """The framework itself reads the weights slowly from a network disk, for up to an hour. Once they have
+    been read, the system keeps them in memory, unless a server needed the room.
+    """
+    files = list(Path(snapshot_download(weights, local_files_only=True)).glob("*.safetensors"))
+    with ThreadPoolExecutor(_READERS) as pool:
+        list(pool.map(_read, files))
+
+
+def _read(file: Path) -> None:
+    buffer = bytearray(16 << 20)
+    with file.open("rb", buffering=0) as opened:
+        while opened.readinto(buffer):
+            pass
 
 
 def _wait_until_ready(process: subprocess.Popen[bytes], port: int, log: Path) -> None:

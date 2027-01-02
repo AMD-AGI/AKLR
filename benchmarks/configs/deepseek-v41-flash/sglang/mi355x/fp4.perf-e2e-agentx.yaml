@@ -1,0 +1,120 @@
+model: DeepSeek-V4.1-Flash
+precision: MXFP4
+weights: deepseek-ai/DeepSeek-V4.1-Flash
+# Its agentic MI355X commands on four GPUs for concurrency 1 and 16
+source: https://docs.sglang.io/cookbook/autoregressive/DeepSeek/DeepSeek-V4_1
+# What differs from it, and why
+changes:
+  - the Engram tables are on the GPUs instead of the CPU, as AKLR's mono kernel needs them
+  - added SGLANG_SIMULATE_ACC_*, so that AKLR off and on accept the same number of draft tokens, InferenceX's 3.51 a step
+  - removed --enable-metrics, nothing reads them
+  - added SGLANG_SET_CPU_AFFINITY 0. The image sets 1, which fails in a container that has only some of the machine's CPUs
+  - added SGLANG_AMD_MONO_DSV41_MARKOV 0. With this part of sgl-amd-mono, the server of SGLang 1.0.0 fails to start
+servers:
+  - concurrency: [1]
+    gpus: 4
+    env:
+      SGLANG_TIMEOUT_KEEP_ALIVE: "900"
+      SGLANG_SET_CPU_AFFINITY: "0"
+      SGLANG_AMD_MONO_DSV41_MARKOV: "0"
+      SGLANG_DEFAULT_THINKING: "1"
+      SGLANG_DSV41_REASONING_EFFORT: high
+      SGLANG_USE_AITER: "1"
+      SGLANG_USE_ROCM700A: "0"
+      TRITON_HIP_USE_ASYNC_COPY: "0"
+      ROCM_QUICK_REDUCE_QUANTIZATION: INT8
+      SGLANG_OPT_HIP_OPUS_SPARSE_PREFILL: "true"
+      SGLANG_OPT_HIP_FLYDSL_MXFP8: "1"
+      SGLANG_HIP_FP4_INDEXER_ROWGROUP: "1"
+      TORCH_BLAS_PREFER_HIPBLASLT: "1"
+      HSA_NO_SCRATCH_RECLAIM: "0"
+      GPU_MAX_HW_QUEUES: "2"
+      SGLANG_OPT_DSV41_DSPARK_POST_FOLD: "1"
+      SGLANG_OPT_DSV41_POST_FORWARD_CUDA_GRAPH: "1"
+      SGLANG_OPT_DSV41_DSPARK_PREPARE_INPUTS_ONCE: "1"
+      SGLANG_OPT_DSV41_DSPARK_MID_FOLD: "1"
+      SGLANG_OPT_DSV41_DSPARK_SKIP_PREFILLED_INPUTS: "1"
+      SGLANG_OPT_CUDA_GRAPH_FILL_FAST_PATH: "1"
+      SGLANG_OPT_SMALL_FIELD_COPY_VECTORIZED: "1"
+      SGLANG_SIMULATE_ACC_LEN: "3.51"
+      SGLANG_SIMULATE_ACC_METHOD: match-expected
+      SGLANG_SIMULATE_ACC_TOKEN_MODE: real-draft-token
+    # AKLR's mono kernel replaces the one of sgl-amd-mono, which the image comes with
+    aklr_env:
+      SGLANG_PLUGINS: aklr
+    server_args: |
+      --trust-remote-code
+      --tp-size 4
+      --mem-fraction-static 0.70
+      --chunked-prefill-size 16384
+      --prefill-decode-interval 192
+      --schedule-policy lpm
+      --swa-prefix-tails 128
+      --max-running-requests 1
+      --enable-amd-monokernel
+      --enforce-shared-experts-fusion
+      --fp8-gemm-backend aiter
+      --enable-decoder-swa-bounded-replay
+      --cuda-graph-max-bs-decode 64
+      --cuda-graph-backend-prefill disabled
+      --speculative-algorithm DSPARK
+      --speculative-dspark-block-size 5
+      --engram-config '{"placement": "gpu"}'
+      --tokenizer-backend fastokens
+      --reasoning-parser auto
+      --tool-call-parser auto
+      --watchdog-timeout 3600
+    # The dataset with conversations of up to 1M tokens, the model's longest context
+    client_args: --benchmark-duration 1200 --public-dataset semianalysis_cc_traces_weka_062126
+  - concurrency: [16]
+    gpus: 4
+    env:
+      SGLANG_TIMEOUT_KEEP_ALIVE: "900"
+      SGLANG_SET_CPU_AFFINITY: "0"
+      SGLANG_AMD_MONO_DSV41_MARKOV: "0"
+      SGLANG_DEFAULT_THINKING: "1"
+      SGLANG_DSV41_REASONING_EFFORT: high
+      SGLANG_USE_AITER: "1"
+      SGLANG_USE_ROCM700A: "0"
+      TRITON_HIP_USE_ASYNC_COPY: "0"
+      ROCM_QUICK_REDUCE_QUANTIZATION: INT8
+      SGLANG_OPT_HIP_OPUS_SPARSE_PREFILL: "true"
+      SGLANG_OPT_HIP_FLYDSL_MXFP8: "1"
+      SGLANG_HIP_FP4_INDEXER_ROWGROUP: "1"
+      TORCH_BLAS_PREFER_HIPBLASLT: "1"
+      HSA_NO_SCRATCH_RECLAIM: "0"
+      GPU_MAX_HW_QUEUES: "2"
+      SGLANG_OPT_DSV41_DSPARK_POST_FOLD: "1"
+      SGLANG_OPT_DSV41_POST_FORWARD_CUDA_GRAPH: "1"
+      SGLANG_OPT_DSV41_DSPARK_PREPARE_INPUTS_ONCE: "1"
+      SGLANG_OPT_DSV41_DSPARK_MID_FOLD: "1"
+      SGLANG_OPT_DSV41_DSPARK_SKIP_PREFILLED_INPUTS: "1"
+      SGLANG_OPT_CUDA_GRAPH_FILL_FAST_PATH: "1"
+      SGLANG_OPT_SMALL_FIELD_COPY_VECTORIZED: "1"
+      SGLANG_SIMULATE_ACC_LEN: "3.51"
+      SGLANG_SIMULATE_ACC_METHOD: match-expected
+      SGLANG_SIMULATE_ACC_TOKEN_MODE: real-draft-token
+    aklr_env:
+      SGLANG_PLUGINS: aklr
+    server_args: |
+      --trust-remote-code
+      --tp-size 4
+      --mem-fraction-static 0.70
+      --chunked-prefill-size 16384
+      --prefill-decode-interval 96
+      --swa-prefix-tails 1024
+      --max-running-requests 32
+      --enable-amd-monokernel
+      --enforce-shared-experts-fusion
+      --fp8-gemm-backend aiter
+      --enable-decoder-swa-bounded-replay
+      --cuda-graph-max-bs-decode 64
+      --cuda-graph-backend-prefill disabled
+      --speculative-algorithm DSPARK
+      --speculative-dspark-block-size 5
+      --engram-config '{"placement": "gpu"}'
+      --tokenizer-backend fastokens
+      --reasoning-parser auto
+      --tool-call-parser auto
+      --watchdog-timeout 3600
+    client_args: --benchmark-duration 1200 --public-dataset semianalysis_cc_traces_weka_062126

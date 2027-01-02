@@ -14,6 +14,7 @@ import json
 import math
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from datetime import datetime
 from html import escape
 from itertools import groupby
@@ -29,9 +30,9 @@ _PAGE = Template(Path(__file__).with_name("page.html").read_text())
 _SCRIPT = Path(__file__).with_name("page.js").read_text()
 # In the order of the pages: how much faster, still right, and why. Another section follows them.
 _SECTIONS = {
-    "Perf-E2E-8K1K": "How much faster a whole model is, with 8K input and 1K output tokens",
-    "Perf-E2E-AgentX": "How much faster a whole model is for a coding agent, on recorded conversations",
-    "Accuracy": "Whether a model still answers as well with AKLR",
+    "Perf-E2E-8K1K": "Speedup in throughput and P90 interactivity, with 8K input and 1K output tokens",
+    "Perf-E2E-AgentX": "Speedup in throughput and P90 interactivity, on a coding agent's conversations",
+    "Accuracy": "Scores with AKLR, in percent, red if clearly lower than without it",
     "Perf-Kernel": "How much faster each kernel is than the framework's own",
 }
 _FRAMEWORKS = {"sglang": "SGLang", "vllm": "vLLM", "aiter": "aiter"}
@@ -45,7 +46,7 @@ _MODELS = {
     "kimi_k3": "Kimi-K3",
     "minimax_m2": "MiniMax-M2",
     "minimax_m3": "MiniMax-M3",
-    "muse_spark": "Muse-Spark",
+    "muse_spark": "Muse-Spark-Open",
     "qwen38_flash_next": "Qwen3.8-Flash-Next",
     "qwen3_coder": "Qwen3-Coder",
 }
@@ -103,13 +104,15 @@ def _summarize(latest: list[_Result]) -> str:
     name = ("operator" if of_kernels else "model") + "s" * (count > 1)
     if failed := len({result["model"] for result in latest if result["error"]}):
         return f'<span class="failed">{failed} of {count} {name} failed</span>'
-    if of_kernels:
-        average = _format_speedup(_average_speedup(latest))
-    else:
-        cells = [cell for result in latest for cell in result["table"].values()]
-        speedups = [float(cell[:-1]) for cell in cells if _SPEEDUP.fullmatch(cell)]
-        average = _format_speedup(geometric_mean(speedups)) if speedups else '<span class="ok">✓</span>'
-    return f"{_color_speedup(average) if _SPEEDUP.fullmatch(average) else average} {count} {name}"
+    averages = [_average_speedup(latest)] if of_kernels else _averages_of_tables(latest)
+    summary = "".join(_color(_format_speedup(average)) for average in averages) or _color("✓")
+    return f"{summary} {count} {name}"
+
+
+def _averages_of_tables(results: list[_Result]) -> list[float]:
+    """Of the speedups on each axis of the curve, none for a section without one."""
+    cells = [cell for result in results for cell in result["table"].values() if isinstance(cell, list)]
+    return [geometric_mean(float(speedup[:-1]) for speedup in axis) for axis in zip(*cells, strict=True)]
 
 
 def _latest(history: list[_Result]) -> list[_Result]:
@@ -124,11 +127,17 @@ def _variant(result: _Result) -> tuple[str, ...]:
 
 
 def _render_models(latest: list[_Result]) -> str:
-    """A table for each machine, with the frameworks and precisions of a model under each other."""
+    """A table for each machine, its models sorted by their P90 interactivity's average speedup, or else by
+    name, and a model's frameworks and precisions under each other.
+    """
     html = ""
     for machine in _machines(latest):
         on_machine = [result for result in latest if result["machine"] == machine]
-        on_machine.sort(key=lambda result: (result["model"], _variant(result)))
+        by_model = defaultdict(list)
+        for result in on_machine:
+            by_model[result["model"]].append(result)
+        averages = {model: _averages_of_tables(results) for model, results in by_model.items()}
+        on_machine.sort(key=lambda r: (-sum(averages[r["model"]][-1:]), r["model"], _variant(r)))
         models = _merge_equal([_link(result, result["model"]) for result in on_machine])
         rows = [[*model, *_variant(result)[1:]] for model, result in zip(models, on_machine, strict=True)]
         html += f"<h2>{machine.upper()}</h2>"
@@ -188,7 +197,7 @@ def _render_groups(name: str, groups: dict[str, list[_Result]]) -> str:
     rows = [
         [
             escape(group),
-            _color_speedup(_format_speedup(_average_speedup(groups[group]))),
+            _color(_format_speedup(_average_speedup(groups[group]))),
             *(f"{count:,}" for count in counts[group].values()),
         ]
         for group in order
@@ -264,7 +273,7 @@ def _render_history(history: list[_Result]) -> str:
 
 
 def _render_details(result: _Result) -> str:
-    """Each metric has a column with AKLR off and one with it on."""
+    """What failed, and for each metric a column with AKLR off and one with it on."""
     details = result["details"]
     if not details:
         return ""
@@ -281,8 +290,9 @@ def _render_details(result: _Result) -> str:
     under = f"<th>{framework}</th><th>+ AKLR</th>" * len(metrics)
     head = f"<thead><tr><th></th>{over}</tr><tr><th></th>{under}</tr></thead>"
     width = "" if len(metrics) > 1 else " narrow"
+    failed = f'<p class="failed">{escape(result["error"])}</p>' if result["error"] else ""
     return (
-        f'<section><h2>{escape(" ".join(_variant(result)))}</h2><p class="versions">{versions}</p>'
+        f'<section><h2>{escape(" ".join(_variant(result)))}</h2><p class="versions">{versions}</p>{failed}'
         f'<div class="panel numbers off-on{width}"><table>{head}{_table_body(rows)}</table></div></section>'
     )
 
@@ -321,22 +331,38 @@ def _render_chart(history: list[_Result]) -> str:
 
 
 def _render_results(columns: list[str], first_cells: list[list[str]], results: list[_Result]) -> str:
-    """A row for each result: its first cells, its table or the reason why it failed, its time and version."""
+    """A row for each result: its first cells, its table or the reason why it failed, its time and version.
+    Where there is a curve, the cells of the table have a line for each of its axes.
+    """
     fields = list(dict.fromkeys(field for result in results for field in result["table"])) or [""]
-    rows = []
+    # models are measured at different concurrencies: c1, c4 of one and c2 of another
+    fields.sort(key=lambda field: int(field[1:]) if re.fullmatch(r"c\d+", field) else 0)
+    curve, rows = next((result["curve"] for result in results if "curve" in result), None), []
+    if curve:
+        axes = [escape(axis.partition(" (")[0]) for axis in (curve["y"], curve["x"][0])]
+        columns = [*columns, "Speedup"]
+        first_cells = [[*cells, _render_lines(axes)] for cells in first_cells]
     for cells, result in zip(first_cells, results, strict=True):
-        values = [_color_speedup(result["table"].get(field, "—")) for field in fields]
-        if result["error"]:
+        values = [result["table"].get(field, "—") for field in fields]
+        failed = result["error"] and not any("✗" in value for value in values)  # that is red, and says enough
+        values = [_render_lines(map(_color, v)) if isinstance(v, list) else _color(v) for v in values]
+        if failed:
             reason = f'<span class="failed">Failed</span><span class="error">{escape(result["error"])}</span>'
             values = [f'<td colspan="{len(fields)}">{reason}</td>']
         rows.append([*cells, *values, _format_time(result), _version(result)])
     return _table([*columns, *map(escape, fields), "Time (UTC)", "AKLR"], rows)
 
 
-def _color_speedup(value: str) -> str:
+def _render_lines(lines: Iterable[str]) -> str:
+    return "".join(f'<div class="line">{line}</div>' for line in lines)
+
+
+def _color(value: str) -> str:
     """Colors a speedup blue, or orange below 1x, and the deeper the further from 1x. An incomplete count such
-    as 2/3 is orange too.
+    as 2/3 is orange too. What ends in ✓ is green, and in ✗ red.
     """
+    if value.endswith(("✓", "✗")):
+        return f'<span class="{"ok" if value.endswith("✓") else "failed"}">{escape(value)}</span>'
     if (count := re.fullmatch(r"(\d+)/(\d+)", value)) and count[1] != count[2]:
         return f'<span class="speedup slower" style="--share:0">{value}</span>'
     if not _SPEEDUP.fullmatch(value):

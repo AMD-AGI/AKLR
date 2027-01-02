@@ -1,5 +1,5 @@
-# The programs that send the requests. Install them in an environment of their own, so that SGLang keeps the
-# versions of its dependencies.
+# The programs that send the requests. Install them in an environment of their own, so that the
+# framework keeps the versions of its dependencies.
 lm-eval[api,ruler]==0.4.13  # accuracy.py
 transformers  # lm-eval's tokenizer
 agentx-harness~=1.1.3  # perf_e2e_agentx.py

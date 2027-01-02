@@ -1,0 +1,110 @@
+model: Kimi-K3.1-Pro
+precision: MXFP4
+weights: moonshotai/Kimi-K3.1-Pro
+# InferenceX's agentic MI355X commands for concurrency 1, with vLLM's own mono kernel, and 16, without it
+source: https://github.com/SemiAnalysisAI/InferenceX/blob/main/inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/kimik3.1/vllm/mi355x-fp4-mtp/agentic.yaml
+# What differs from it, and why
+changes:
+  - left out what vLLM 0.35.0 does not have: the MXFP4 indexer cache, and the variables it does not read
+  - Triton attention for the draft model. 0.35.0 does not have the one made for it, and the cache of aiter's has another layout than the model's
+  - without the parser of tool calls: of a call cut off by the length of the answer it returns nothing, which the client counts as a failed request
+  - DCP 8 at concurrency 1 too. Without it, 0.35.0's mono kernel does not serve this model
+  - synthetic acceptance instead of block, so that AKLR off and on accept the same number of draft tokens, InferenceX's 3.957 and 3.363 a step
+servers:
+  - concurrency: [1]
+    gpus: 8
+    env:
+      VLLM_ROCM_USE_AITER: "1"
+      VLLM_ROCM_USE_AITER_MOE_SITUV2: "1"
+      SAFETENSORS_FAST_GPU: "1"
+      VLLM_FASTSAFETENSORS_QUEUE_SIZE: "-1"
+      VLLM_USE_BREAKABLE_CUDAGRAPH: "0"
+      VLLM_ROCM_AITER_MLA_ASM_PADDING: asm
+      VLLM_ROCM_USE_AITER_FLYDSL_SPARSE_MLA: "1"
+      VLLM_USE_DIRECT_DCP_A2A: "0"
+      VLLM_USE_DIRECT_DCP_Q_GATHER: "0"
+      VLLM_USE_DIRECT_DCP_KV_GATHER: "0"
+      VLLM_ROCM_QUICK_REDUCE_QUANTIZATION: NONE
+      AITER_FLYDSL_STAGE2_FP8: "0"
+      AITER_BF16_FP8_MOE_BOUND: "0"
+      HSA_NO_SCRATCH_RECLAIM: "1"
+      THP_MEM_ALLOC_ENABLE: "1"
+      VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS: "1200"
+      PYTHONHASHSEED: "42"
+    server_args: |
+      --tensor-parallel-size 8
+      --decode-context-parallel-size 8
+      --dcp-comm-backend a2a
+      --cp-kv-cache-interleave-size 1
+      --trust-remote-code
+      --moe-backend auto
+      --seed 7
+      --language-model-only
+      --load-format fastsafetensors
+      --reasoning-parser kimi_k3
+      --max-model-len 1048576
+      --enable-prefix-caching
+      --prefix-match-unit 1152
+      --kv-cache-dtype fp8
+      --mamba-ssm-cache-dtype float32
+      --additional-config '{"decode_backend": "latency_specialized", "kda_prefill_backend": "fused"}'
+      --max-num-batched-tokens 16384
+      --gpu-memory-utilization 0.9
+      --stream-interval 10
+      --max-num-seqs 1
+      --compilation-config '{"mode": 3, "cudagraph_mode": "FULL_AND_PIECEWISE", "max_cudagraph_capture_size":
+      16, "custom_ops": ["+fused_rms_norm_gated"], "cudagraph_capture_sizes": [2, 4, 6, 8, 10, 12, 14, 16]}'
+      --speculative-config '{"method": "dspark", "model": "Inferact/Kimi-K3.1-Pro-DSpark", "num_speculative_tokens": 7, "draft_sample_method": "probabilistic", "rejection_sample_method": "synthetic", "attention_backend": "TRITON_ATTN", "synthetic_acceptance_length": 3.957}'
+    # The dataset with conversations of up to 1M tokens, the model's longest context
+    client_args: --benchmark-duration 1200 --public-dataset semianalysis_cc_traces_weka_062126
+  - concurrency: [16]
+    gpus: 8
+    env:
+      VLLM_ROCM_USE_AITER: "1"
+      VLLM_ROCM_USE_AITER_MOE_SITUV2: "1"
+      SAFETENSORS_FAST_GPU: "1"
+      VLLM_FASTSAFETENSORS_QUEUE_SIZE: "-1"
+      VLLM_USE_BREAKABLE_CUDAGRAPH: "1"
+      VLLM_ROCM_AITER_MLA_ASM_PADDING: asm
+      VLLM_ROCM_USE_AITER_FLYDSL_SPARSE_MLA: "1"
+      VLLM_USE_DIRECT_DCP_A2A: "0"
+      VLLM_USE_DIRECT_DCP_Q_GATHER: "0"
+      VLLM_USE_DIRECT_DCP_KV_GATHER: "0"
+      VLLM_ROCM_QUICK_REDUCE_QUANTIZATION: NONE
+      AITER_FLYDSL_STAGE2_FP8: "0"
+      AITER_BF16_FP8_MOE_BOUND: "0"
+      HSA_NO_SCRATCH_RECLAIM: "1"
+      THP_MEM_ALLOC_ENABLE: "1"
+      VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS: "1200"
+      PYTHONHASHSEED: "42"
+    # The KV cache that does not fit on the GPUs is kept in the CPU's memory
+    server_args: |
+      --tensor-parallel-size 8
+      --decode-context-parallel-size 8
+      --dcp-comm-backend a2a
+      --cp-kv-cache-interleave-size 1
+      --trust-remote-code
+      --moe-backend auto
+      --seed 7
+      --language-model-only
+      --load-format fastsafetensors
+      --reasoning-parser kimi_k3
+      --max-model-len 1048576
+      --enable-prefix-caching
+      --prefix-match-unit 1152
+      --kv-cache-dtype fp8
+      --mamba-ssm-cache-dtype float32
+      --additional-config '{"kda_prefill_backend": "fused"}'
+      --max-num-batched-tokens 16384
+      --gpu-memory-utilization 0.9
+      --stream-interval 10
+      --kv-transfer-config '{"kv_connector": "SimpleCPUOffloadConnector", "kv_role": "kv_both", "kv_connector_extra_config": {"cpu_bytes_to_use_per_rank": 224875000000, "lazy_offload": false}}'
+      --max-num-seqs 8
+      --prefill-schedule-interval 32
+      --compilation-config '{"mode": 3, "cudagraph_mode": "FULL_AND_PIECEWISE", "max_cudagraph_capture_size":
+      16384, "custom_ops": ["+fused_rms_norm_gated"], "cudagraph_capture_sizes": [5, 10, 15, 20, 25, 30, 35,
+      40, 45, 50, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480, 512, 640, 768, 896,
+      1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096, 4608, 5120, 6144, 6400, 7168, 8192, 8704, 10240,
+      12288, 14336, 16384]}'
+      --speculative-config '{"method": "dspark", "model": "Inferact/Kimi-K3.1-Pro-DSpark", "num_speculative_tokens": 4, "attention_backend": "TRITON_ATTN", "draft_sample_method": "probabilistic", "rejection_sample_method": "synthetic", "synthetic_acceptance_length": 3.363}'
+    client_args: --benchmark-duration 1200 --public-dataset semianalysis_cc_traces_weka_062126

@@ -1,0 +1,46 @@
+model: MiniMax-M3.1-Flash
+precision: MXFP4
+weights: amd/MiniMax-M3.1-Flash-Quark-MXFP4
+# Based on its agentic MI355X command
+source: https://recipes.vllm.ai/MiniMaxAI/MiniMax-M3.1-Flash?hardware=mi355x&variant=mxfp4&strategy=single_node_tp&preset=mi355x_agentx
+# What differs from it, and why
+changes:
+  - 128 running requests, so that one command serves every concurrency
+  - synthetic acceptance instead of block, so that AKLR off and on accept the same number of draft tokens, InferenceX's 4.04 a step
+servers:
+  - concurrency: [1, 4, 16]
+    gpus: 4
+    env:
+      VLLM_ROCM_USE_AITER: "1"
+      VLLM_ROCM_USE_AITER_MOE: "1"
+      VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS: "0"
+      VLLM_USE_V2_MODEL_RUNNER: "1"
+      VLLM_USE_BREAKABLE_CUDAGRAPH: "1"
+      DEBUG_HIP_DYNAMIC_QUEUES: "0"
+      DEBUG_HIP_IGNORE_STREAM_PRIORITY: "0"
+      PYTHONHASHSEED: "0"
+      VLLM_HTTP_TIMEOUT_KEEP_ALIVE: "900"
+    server_args: |
+      --tensor-parallel-size 4
+      --gpu-memory-utilization 0.85
+      --language-model-only
+      --trust-remote-code
+      --reasoning-parser minimax_m3
+      --tool-call-parser minimax_m3
+      --enable-auto-tool-choice
+      --block-size 128
+      --kv-cache-dtype nvfp4
+      --attention-config '{"indexer_kv_dtype": "nvfp4", "indexer_decode_cp": true}'
+      --moe-backend aiter
+      --disable-hybrid-kv-cache-manager
+      --enable-prefix-caching
+      --max-model-len 1048576
+      --max-num-batched-tokens 32768
+      --max-num-seqs 128
+      --enable-dbo
+      --dbo-prefill-token-threshold 16384
+      --dbo-decode-token-threshold 32768
+      --compilation-config '{"max_cudagraph_capture_size": 2048}'
+      --renderer-num-workers 8
+      --enable-batch-sharded-sampling
+      --speculative-config '{"method": "dspark", "num_speculative_tokens": 7, "attention_backend": "TRITON_ATTN", "kv_cache_dtype": "fp8", "draft_sample_method": "probabilistic", "rejection_sample_method": "synthetic", "synthetic_acceptance_length": 4.04}'
