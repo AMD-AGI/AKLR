@@ -657,6 +657,7 @@ SPEC = MonoSpec(
             # aiter's MoE of all the experts, the shared one the last, in fp4 as the others
             "moe_runner_backend": frozenset({"auto", "aiter"}),
             "enforce_shared_experts_fusion": frozenset({True}),
+            "init_expert_location": frozenset({"trivial"}),  # an expert is in the slot of its number
             # the window's KV in pages, not a ring a request
             "enable_encoder_swa_bounded_replay": frozenset({False}),
             "expert_distribution_recorder_mode": frozenset({None}),
